@@ -242,7 +242,9 @@ export function apiLiterals(src) {
   return report(analyse(src));
 }
 
-const EXTENSIONS = ["", ".js", ".jsx", ".mjs", ".ts", ".tsx", "/index.js", "/index.jsx"];
+// Every extension sourceFiles() scans, as a file and as a directory's index.
+const SOURCE_EXTENSIONS = [".js", ".jsx", ".mjs", ".ts", ".tsx"];
+const EXTENSIONS = ["", ...SOURCE_EXTENSIONS, ...SOURCE_EXTENSIONS.map((ext) => `/index${ext}`)];
 
 // apiLiterals over a set of files, with named imports between them linked: an
 // imported constant has the exporter's value, and a direct use of it in the
@@ -277,7 +279,7 @@ function sourceFiles(dir) {
     if (["node_modules", "__tests__", "test", "dist"].includes(e.name) || e.name === "mutation-gate.mjs") continue;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...sourceFiles(full));
-    else if (/\.(js|jsx|mjs|ts|tsx)$/.test(e.name) && !/\.test\./.test(e.name)) out.push(full);
+    else if (SOURCE_EXTENSIONS.some((ext) => e.name.endsWith(ext)) && !/\.test\./.test(e.name)) out.push(full);
   }
   return out;
 }
@@ -355,6 +357,13 @@ describe("every /api literal in a caller resolves to a handler file (#1491)", ()
         "page.jsx": 'import { BANDS } from "./api.js"; fetch(`${BANDS}/${id}/stats`);',
       }),
     ).toEqual({ "api.js": [], "page.jsx": ["/api/bands/x/stats"] });
+    // a directory import resolves to its index file, whatever scanned extension it has
+    expect(
+      across({
+        "api/index.ts": 'export const endpoint = "/api/missing-handler";',
+        "page.jsx": 'import { endpoint } from "./api"; fetch(endpoint);',
+      })["api/index.ts"],
+    ).toEqual(["/api/missing-handler"]);
     // a destructured write in the exporter makes the binding unknown, not its stale value
     expect(
       across({

@@ -289,6 +289,21 @@ describe('BandProfilePage — stage-mates', () => {
     expect(screen.getByRole('region', { name: /shared a bill with/i })).toBeInTheDocument()
   })
 
+  it('stops a pending stage-mates request when the profile fails to load', async () => {
+    let signal
+    fetchPublicJson.mockImplementation((url, options) => {
+      if (url.includes('/stage-mates')) {
+        signal = options?.signal
+        return new Promise(() => {}) // never answers
+      }
+      return Promise.reject(Object.assign(new Error('Band not found'), { status: 404 }))
+    })
+
+    renderPage('206')
+    await screen.findByText(/couldn't find a profile/i)
+    expect(signal?.aborted).toBe(true)
+  })
+
   it('never holds the profile back: stage-mates that do not answer are dropped after the grace period', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {

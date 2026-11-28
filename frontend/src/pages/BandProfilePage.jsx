@@ -242,6 +242,9 @@ export default function BandProfilePage() {
         console.error('Failed to load band profile:', err)
         setError(err instanceof Error ? err : new Error('Failed to load band profile'))
       } finally {
+        // Nothing this load started is needed past here: an early stage-mates
+        // request left over after a failed (or unexpected) profile is stopped.
+        controller.abort()
         if (active) setLoading(false)
       }
     }

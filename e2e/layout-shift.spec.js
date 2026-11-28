@@ -55,17 +55,29 @@ for (const [path, loaded] of Object.entries(PAGES)) {
       window.__flushLayoutShift = () => accumulate(observer.takeRecords());
     });
     let delayed = 0;
-    let inFlight = 0;
     await page.route("**/api/**", async (route) => {
       delayed += 1;
-      inFlight += 1;
-      try {
-        await new Promise((resolve) => setTimeout(resolve, API_DELAY_MS));
-        await route.continue();
-      } finally {
-        inFlight -= 1;
-      }
+      await new Promise((resolve) => setTimeout(resolve, API_DELAY_MS));
+      await route.continue();
     });
+    // Outstanding /api requests, counted from the browser's own request events
+    // (a response counts once its body has finished), and when the last one
+    // started or ended.
+    const isApi = (request) => /^\/api\//.test(new URL(request.url()).pathname);
+    let inFlight = 0;
+    let lastActivity = Date.now();
+    page.on("request", (request) => {
+      if (!isApi(request)) return;
+      inFlight += 1;
+      lastActivity = Date.now();
+    });
+    const settle = (request) => {
+      if (!isApi(request)) return;
+      inFlight -= 1;
+      lastActivity = Date.now();
+    };
+    page.on("requestfinished", settle);
+    page.on("requestfailed", settle);
 
     await page.goto(path, { waitUntil: "domcontentloaded" });
     await expect(loaded(page)).toBeVisible({ timeout: 15000 });
@@ -73,16 +85,12 @@ for (const [path, loaded] of Object.entries(PAGES)) {
     // page renders (the band page's stage-mates did, CLS 0.138 in production)
     // lands later, and stopping at the first content missed it. Each request
     // can only start once the one before it answered, so wait for a quiet
-    // spell longer than one delay.
+    // spell longer than one delay, with nothing outstanding.
     await expect
-      .poll(
-        async () => {
-          if (inFlight > 0) return false;
-          await page.waitForTimeout(API_DELAY_MS + 250);
-          return inFlight === 0;
-        },
-        { timeout: 20000, intervals: [100] },
-      )
+      .poll(() => inFlight === 0 && Date.now() - lastActivity > API_DELAY_MS + 250, {
+        timeout: 20000,
+        intervals: [100],
+      })
       .toBe(true);
     // Two frames after the last data lands, so the layout it caused has run.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

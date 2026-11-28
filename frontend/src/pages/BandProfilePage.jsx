@@ -100,6 +100,9 @@ function formatEventSlugLabel(eventSlug) {
  * - Social media integration
  * - SEO meta tags and structured data
  */
+// How long the profile waits for its stage-mates before rendering without them.
+const STAGE_MATES_GRACE_MS = 1000
+
 export default function BandProfilePage() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -180,7 +183,10 @@ export default function BandProfilePage() {
     // after it, the "Shared a bill with" section was inserted above the shows
     // and pushed the page down (CLS 0.138 on /band/228 in production). With the
     // numeric id in the URL (every link since #983) both requests start at once.
-    // Stage-mates are ambient: a failure is an empty list, never an error.
+    // Stage-mates are ambient: a failure is an empty list, never an error, and
+    // they never hold the profile back. If they have not answered within
+    // STAGE_MATES_GRACE_MS of the profile, the page renders without them and a
+    // late answer is dropped (never inserted afterwards, which would shift it).
     let active = true
     const controller = new AbortController()
     const stageMatesFor = bandId =>
@@ -200,12 +206,23 @@ export default function BandProfilePage() {
 
         const earlyStageMates = isNumericId ? stageMatesFor(id) : null
         const data = await fetchPublicJson(`/api/bands/stats/${encodeURIComponent(id)}`, {}, 'Band not found')
-        const mates =
+        const pending =
           earlyStageMates && String(data?.id) === id
-            ? await earlyStageMates
+            ? earlyStageMates
             : data?.id
-              ? await stageMatesFor(data.id)
-              : []
+              ? stageMatesFor(data.id)
+              : Promise.resolve([])
+        let timer
+        const mates = await Promise.race([
+          pending,
+          new Promise(resolve => {
+            timer = setTimeout(() => {
+              controller.abort()
+              resolve([])
+            }, STAGE_MATES_GRACE_MS)
+          }),
+        ])
+        clearTimeout(timer)
         if (!active) return
         setProfile(data)
         setStageMates(mates)

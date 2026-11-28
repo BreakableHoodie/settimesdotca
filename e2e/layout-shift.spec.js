@@ -23,6 +23,10 @@ const PAGES = {
   "/artists": (page) => page.getByText("Future Sound").first(),
   "/history": (page) => page.getByText("Multi-Day Fest E2E").first(),
   "/band/2": (page) => page.getByRole("heading", { level: 1, name: "Future Sound" }),
+  // Its "Shared a bill with" section sits high on a phone screen, so a section
+  // fetched after the profile shifts the page (0.222 before the fix). Band 2's
+  // sits near the fold, where the same bug measured 0.023.
+  "/band/8": (page) => page.getByRole("heading", { level: 1, name: "Brass Cascade" }),
   "/event/future-fest-e2e": (page) =>
     page.getByRole("heading", { level: 2, name: "Future Fest E2E Long Weekend Edition" }),
 };
@@ -51,15 +55,36 @@ for (const [path, loaded] of Object.entries(PAGES)) {
       window.__flushLayoutShift = () => accumulate(observer.takeRecords());
     });
     let delayed = 0;
+    let inFlight = 0;
     await page.route("**/api/**", async (route) => {
       delayed += 1;
-      await new Promise((resolve) => setTimeout(resolve, API_DELAY_MS));
-      await route.continue();
+      inFlight += 1;
+      try {
+        await new Promise((resolve) => setTimeout(resolve, API_DELAY_MS));
+        await route.continue();
+      } finally {
+        inFlight -= 1;
+      }
     });
 
     await page.goto(path, { waitUntil: "domcontentloaded" });
     await expect(loaded(page)).toBeVisible({ timeout: 15000 });
-    // Two frames after the content is visible, so the layout it caused has run.
+    // Keep measuring until no /api request is left: a section fetched AFTER the
+    // page renders (the band page's stage-mates did, CLS 0.138 in production)
+    // lands later, and stopping at the first content missed it. Each request
+    // can only start once the one before it answered, so wait for a quiet
+    // spell longer than one delay.
+    await expect
+      .poll(
+        async () => {
+          if (inFlight > 0) return false;
+          await page.waitForTimeout(API_DELAY_MS + 250);
+          return inFlight === 0;
+        },
+        { timeout: 20000, intervals: [100] },
+      )
+      .toBe(true);
+    // Two frames after the last data lands, so the layout it caused has run.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
     // A page that requested no /api data exercised nothing here.

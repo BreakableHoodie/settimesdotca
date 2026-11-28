@@ -176,13 +176,39 @@ export default function BandProfilePage() {
       : buildBandTitle(profile)
 
   useEffect(() => {
+    // Stage-mates load WITH the profile and render in the same pass. Fetched
+    // after it, the "Shared a bill with" section was inserted above the shows
+    // and pushed the page down (CLS 0.138 on /band/228 in production). With the
+    // numeric id in the URL (every link since #983) both requests start at once.
+    // Stage-mates are ambient: a failure is an empty list, never an error.
+    let active = true
+    const controller = new AbortController()
+    const stageMatesFor = bandId =>
+      fetchPublicJson(
+        `/api/bands/${bandId}/stage-mates`,
+        { signal: controller.signal },
+        'Failed to load stage mates'
+      ).then(
+        data => (Array.isArray(data) ? data : []),
+        () => []
+      )
+
     const loadProfile = async () => {
       try {
         setLoading(true)
         setError(null)
 
+        const earlyStageMates = isNumericId ? stageMatesFor(id) : null
         const data = await fetchPublicJson(`/api/bands/stats/${encodeURIComponent(id)}`, {}, 'Band not found')
+        const mates =
+          earlyStageMates && String(data?.id) === id
+            ? await earlyStageMates
+            : data?.id
+              ? await stageMatesFor(data.id)
+              : []
+        if (!active) return
         setProfile(data)
+        setStageMates(mates)
 
         if (!isNumericId && data?.id && !hasRedirectedRef.current) {
           hasRedirectedRef.current = true
@@ -195,15 +221,20 @@ export default function BandProfilePage() {
           )
         }
       } catch (err) {
+        if (!active) return
         console.error('Failed to load band profile:', err)
         setError(err instanceof Error ? err : new Error('Failed to load band profile'))
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     if (id) {
       loadProfile()
+    }
+    return () => {
+      active = false
+      controller.abort()
     }
   }, [id, isNumericId, location.search, location.state, navigate])
 
@@ -215,30 +246,6 @@ export default function BandProfilePage() {
     if (profile?.id) {
       trackPageView(`/band/${profile.id}`)
       trackArtistView(profile.id)
-    }
-  }, [profile?.id])
-
-  // Fetch stage-mates whenever the resolved numeric profile id changes.
-  // Passes the id (not the slug) per the spec: the path segment is spelled
-  // [name] on disk for routing reasons, but callers send the numeric id.
-  useEffect(() => {
-    // Clear FIRST. Without this, navigating from profile A to profile B renders
-    // A's stage mates under B's name until B's request resolves — and if B's
-    // request fails or returns a non-array, A's list stays visible indefinitely.
-    setStageMates([])
-    if (!profile?.id) return
-    // fetchPublicJson retries a failed GET after 600ms, so an in-flight request
-    // can fire again after this effect is disposed. The signal stops that.
-    const controller = new AbortController()
-    fetchPublicJson(`/api/bands/${profile.id}/stage-mates`, { signal: controller.signal }, 'Failed to load stage mates')
-      .then(data => {
-        if (!controller.signal.aborted && Array.isArray(data)) setStageMates(data)
-      })
-      .catch(() => {
-        // Silent — stage-mates is ambient content; an error leaves the section absent.
-      })
-    return () => {
-      controller.abort()
     }
   }, [profile?.id])
 

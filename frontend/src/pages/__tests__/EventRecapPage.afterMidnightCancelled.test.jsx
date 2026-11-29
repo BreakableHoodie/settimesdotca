@@ -75,3 +75,48 @@ describe('EventRecapPage — after-midnight order and cancelled sets (#1537)', (
     expect(within(lineup).getByText('Evening Act').closest('s')).toBeNull()
   })
 })
+
+// #1541 review: a day-one set may store no performance_date and inherit the
+// event's. Compared as '' it sorted ahead of an explicitly dated set on the same
+// night, putting a 00:30 above a 21:00.
+describe('EventRecapPage — a set with no stored date sorts with the event night (#1541)', () => {
+  it('a NULL-dated 00:30 follows an explicitly dated 21:00', async () => {
+    fetchPublicJson.mockReset()
+    fetchPublicJson.mockResolvedValue({
+      event: { id: 9, name: 'LWBC Vol19', slug: 'lwbc19', date: '2027-02-13' },
+      stats: { total_sets: 2, venue_count: 1, first_timers: 0, returning_acts: 2 },
+      bands: [
+        {
+          id: 1,
+          performance_id: 10,
+          name: 'Inherited Late',
+          start_time: '00:30',
+          performance_date: null,
+          venue_id: 5,
+          venue_name: 'Main Stage',
+          is_returning: true,
+          is_cancelled: 0,
+        },
+        {
+          id: 2,
+          performance_id: 20,
+          name: 'Explicit Evening',
+          start_time: '21:00',
+          performance_date: '2027-02-13',
+          venue_id: 5,
+          venue_name: 'Main Stage',
+          is_returning: true,
+          is_cancelled: 0,
+        },
+      ],
+    })
+    renderPage()
+    const venue = (await screen.findByRole('heading', { level: 3, name: 'Main Stage' })).closest('article')
+    const names = within(venue)
+      .getAllByRole('listitem')
+      .map(li => li.textContent)
+    expect(names.findIndex(t => t.includes('Explicit Evening'))).toBeLessThan(
+      names.findIndex(t => t.includes('Inherited Late'))
+    )
+  })
+})

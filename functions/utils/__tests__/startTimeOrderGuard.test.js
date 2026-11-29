@@ -71,3 +71,10 @@ describe("afterMidnightLastSql / compareStartTimesAfterMidnightLast", () => {
     ]);
   });
 });
+
+describe("compareStartTimesAfterMidnightLast treats an empty start as missing (#1541 review)", () => {
+  it('sorts "" last, after an after-midnight start', async () => {
+    const { compareStartTimesAfterMidnightLast } = await import("../eventDay.js");
+    expect(["", "00:30", "21:00"].sort(compareStartTimesAfterMidnightLast)).toEqual(["21:00", "00:30", ""]);
+  });
+});

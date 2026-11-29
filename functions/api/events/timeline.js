@@ -201,10 +201,14 @@ export async function onRequestGet(context) {
           // cancelled 21:00 can come before its live 00:30. The band's entry
           // must then be the live set, never a cancelled one beside a count
           // that says it is playing.
+          // The live entry takes the LIVE set's place in the order (rows arrive
+          // night-first, after-midnight-last), not the cancelled set's.
           if (includeBands && !isFirstSetForBand && isPlaying) {
-            const entry = event.bands.find((b) => b.id === row.band_id);
-            if (entry?.is_cancelled) {
-              Object.assign(entry, {
+            const at = event.bands.findIndex((b) => b.id === row.band_id);
+            if (at !== -1 && event.bands[at].is_cancelled) {
+              const [entry] = event.bands.splice(at, 1);
+              event.bands.push({
+                ...entry,
                 start_time: row.start_time,
                 end_time: row.end_time,
                 venue_id: row.venue_id,

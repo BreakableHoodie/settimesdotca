@@ -192,3 +192,36 @@ describe("timeline keeps a band's live set as its entry when another of its sets
     expect(entry.start_time).toBe("00:30");
   });
 });
+
+describe("timeline: a band whose live set replaces a cancelled one takes the live set's place (#1541 review)", () => {
+  it("A cancelled 21:00, B 23:00, A live 00:30: B comes before A", async () => {
+    const { env, rawDb, event } = setup({ status: "published", date: "2099-02-13", slug: "order-1541" });
+    const venue = insertVenue(rawDb, { name: "The Mill" });
+    const aCancelled = insertBand(rawDb, {
+      name: "Band A",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "21:00",
+      end_time: "22:00",
+    });
+    insertBand(rawDb, {
+      name: "Band B",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "23:00",
+      end_time: "23:30",
+    });
+    insertBand(rawDb, {
+      name: "Band A",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "00:30",
+      end_time: "01:00",
+    });
+    cancel(rawDb, aCancelled);
+    const response = await timelineHandler({ request: new Request("https://example.test/api/events/timeline"), env });
+    const data = await response.json();
+    const ev = [...data.now, ...data.upcoming, ...data.past].find((e) => e.slug === "order-1541");
+    expect(ev.bands.map((b) => `${b.name} ${b.start_time}`)).toEqual(["Band B 23:00", "Band A 00:30"]);
+  });
+});

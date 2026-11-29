@@ -79,9 +79,10 @@ export function afterMidnightLastSql(column = "p.start_time") {
  * "HH:MM" strings, after-midnight starts last, NULL/empty starts last of all.
  */
 export function compareStartTimesAfterMidnightLast(a, b) {
-  if (a == null && b == null) return 0;
-  if (a == null) return 1;
-  if (b == null) return -1;
+  // null, undefined and "" are all a missing start: last.
+  if (!a && !b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
   const lateA = a < AFTER_MIDNIGHT_THRESHOLD_TIME ? 1 : 0;
   const lateB = b < AFTER_MIDNIGHT_THRESHOLD_TIME ? 1 : 0;
   if (lateA !== lateB) return lateA - lateB;

@@ -60,7 +60,7 @@ function getSavedPerformanceIds(eventSlug) {
   }
 }
 
-function groupBandsByVenue(bands) {
+function groupBandsByVenue(bands, eventDate) {
   const venueMap = new Map()
 
   bands.forEach(band => {
@@ -82,7 +82,8 @@ function groupBandsByVenue(bands) {
       // night first, then clock time with after-midnight sets last.
       bands: [...venue.bands].sort(
         (a, b) =>
-          (a.performance_date || '').localeCompare(b.performance_date || '') ||
+          // A day-one set may store no date and inherit the event's.
+          (a.performance_date || eventDate || '').localeCompare(b.performance_date || eventDate || '') ||
           compareStartTimesAfterMidnightLast(a.start_time, b.start_time)
       ),
       setCount: venue.bands.filter(band => !isCancelled(band)).length,
@@ -120,7 +121,7 @@ export default function EventRecapPage() {
   const savedPerformanceIds = event ? getSavedPerformanceIds(event.slug) : new Set()
   const savedBands = bands.filter(band => savedPerformanceIds.has(band.performance_id))
   const missedBands = bands.filter(band => !savedPerformanceIds.has(band.performance_id) && !isCancelled(band))
-  const venueRecap = groupBandsByVenue(bands)
+  const venueRecap = groupBandsByVenue(bands, event?.date)
 
   useEffect(() => {
     trackVisitOnce()

@@ -176,7 +176,7 @@ export async function onRequestGet(context) {
       // D1's ceiling of 100.
       const detail = await DB.prepare(
         `SELECT p.id AS performance_id, bp.name AS name, p.start_time, p.end_time,
-                p.performance_date, p.is_cancelled, v.name AS venue
+                COALESCE(p.performance_date, e.date) AS performance_date, p.is_cancelled, v.name AS venue
          FROM performances p
          JOIN band_profiles bp ON bp.id = p.band_profile_id
          JOIN events e ON e.id = p.event_id

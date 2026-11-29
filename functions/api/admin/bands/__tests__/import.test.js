@@ -261,8 +261,11 @@ describe("bulk import resolves venue names like the wizard (#1538)", () => {
   it("a spacing variant resolves, and near-duplicates resolve to the lowest id", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
     const event = insertEvent(rawDb, { name: "Fest", slug: "fest-1538", date: "2099-06-01", status: "draft" });
-    const first = rawDb.prepare("INSERT INTO venues (name) VALUES (?)").run("Stage 86").lastInsertRowid;
-    rawDb.prepare("INSERT INTO venues (name) VALUES (?)").run("Stage   86");
+    // Without ORDER BY, SQLite returns these in the UNIQUE(name) index's order.
+    // "Stage  86" (two spaces) sorts before "Stage 86", so name order equals id
+    // order here, and a last-wins map would pick the HIGHER id.
+    const first = rawDb.prepare("INSERT INTO venues (name) VALUES (?)").run("Stage  86").lastInsertRowid;
+    rawDb.prepare("INSERT INTO venues (name) VALUES (?)").run("Stage 86");
     const res = await importRequest(env, {
       event_id: event.id,
       bands: [{ name: "Spaced Out", start_time: "20:00", end_time: "21:00", venue: "stage 86" }],

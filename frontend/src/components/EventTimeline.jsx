@@ -1,5 +1,5 @@
 import { Archive, CalendarDays, Clock, Funnel, History, MapPin, Navigation, TriangleAlert, X } from 'lucide-react'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchPublicJson } from '../utils/publicApi'
 import { buildBandProfileHref, buildBandProfileState } from '../utils/bandProfileLink'
@@ -183,8 +183,13 @@ export default function EventTimeline() {
   // section a fan just collapsed. Gating on the transition means a later
   // poll that returns the same past-only shape finds wasPastOnlyRef already
   // true and leaves a manual collapse alone.
+  //
+  // A LAYOUT effect, so Past is open in the first frame the browser paints. As
+  // a plain effect it ran after paint: the between-seasons notice painted with
+  // Past closed, then Past opened above it and pushed the page down (CLS 0.303
+  // on / in production, 2026-11-28).
   const wasPastOnlyRef = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const hasRawNow = (timeline.now || []).length > 0
     const hasRawUpcoming = (timeline.upcoming || []).length > 0
     const hasRawPast = (timeline.past || []).length > 0

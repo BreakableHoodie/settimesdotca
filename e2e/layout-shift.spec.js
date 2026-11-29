@@ -31,10 +31,31 @@ const PAGES = {
     page.getByRole("heading", { level: 2, name: "Future Fest E2E Long Weekend Edition" }),
 };
 
+// Cases the seed data cannot reach on its own: each rewrites one /api response
+// before the page sees it. Between seasons (no event now or upcoming), the home
+// timeline opens its Past section by itself. Opened after the first paint, that
+// pushed the page down (0.303 in production, 2026-11-28), but only when the
+// browser happened to paint between two renders, which a fast local machine
+// rarely does. That race is pinned in EventTimeline.test.jsx; this case covers
+// any shift in this state that happens every time.
+const REWRITES = {
+  "/ (between seasons)": {
+    path: "/",
+    api: /\/api\/events\/timeline/,
+    rewrite: (body) => ({ ...body, now: [], upcoming: [] }),
+    loaded: (page) => page.getByRole("heading", { name: "No upcoming events right now" }),
+  },
+};
+
+const CASES = [
+  ...Object.entries(PAGES).map(([path, loaded]) => ({ name: path, path, loaded })),
+  ...Object.entries(REWRITES).map(([name, c]) => ({ name, ...c })),
+];
+
 test.use({ viewport: { width: 412, height: 823 }, serviceWorkers: "block" });
 
-for (const [path, loaded] of Object.entries(PAGES)) {
-  test(`${path} does not shift once its data loads`, async ({ page }) => {
+for (const { name, path, loaded, api, rewrite } of CASES) {
+  test(`${name} does not shift once its data loads`, async ({ page }) => {
     await page.addInitScript(() => {
       window.__layoutShift = { total: 0, sources: [] };
       const accumulate = (entries) => {
@@ -58,7 +79,9 @@ for (const [path, loaded] of Object.entries(PAGES)) {
     await page.route("**/api/**", async (route) => {
       delayed += 1;
       await new Promise((resolve) => setTimeout(resolve, API_DELAY_MS));
-      await route.continue();
+      if (!api?.test(route.request().url())) return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({ response, json: rewrite(await response.json()) });
     });
     // Outstanding /api requests, counted from the browser's own request events
     // (a response counts once its body has finished), and when the last one
@@ -96,14 +119,14 @@ for (const [path, loaded] of Object.entries(PAGES)) {
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
     // A page that requested no /api data exercised nothing here.
-    expect(delayed, `${path} made no /api request, so the delay tested nothing`).toBeGreaterThan(0);
+    expect(delayed, `${name} made no /api request, so the delay tested nothing`).toBeGreaterThan(0);
     const { total, sources } = await page.evaluate(() => {
       window.__flushLayoutShift();
       return window.__layoutShift;
     });
     expect(
       total,
-      `${path} layout shift ${total.toFixed(4)} from: ${[...new Set(sources)].join(" ; ")}`,
+      `${name} layout shift ${total.toFixed(4)} from: ${[...new Set(sources)].join(" ; ")}`,
     ).toBeLessThanOrEqual(CLS_BUDGET);
   });
 }

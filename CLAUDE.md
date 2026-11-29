@@ -171,7 +171,8 @@ Bands starting before 6 AM are "after-midnight" sets that belong to the _previou
 - **Two homes, not more.** `afterMidnightThreshold.test.js` fails any file in `functions/` (outside `eventDay.js` and tests) that declares the threshold from a literal or contains a bare `"06:00"` (#746). Its numeric half is name-based (`AFTER_MIDNIGHT` in the identifier), so it is a backstop, not proof. Import from the canonical home; never add a third copy. Detail: `docs/field-notes/validation-and-caching.md`.
 - Logic: `prepareBands()` moves such a set, and an end before its start, one Toronto calendar day on (`addTorontoDays`), never 24h
 - **Storage:** `performance_date` is the festival **night**, not the calendar date the set falls on (production stores a 00:35 set on the same date as the 23:50 before it). Never step a pre-06:00 start back a day; move only the displayed instant forward (#1448).
-- **ORDER BY start_time:** use `afterMidnightLastSql()` (#1537).
+- **Ordering:** night first (`performance_date`), then `afterMidnightLastSql()` in SQL or `compareStartTimesAfterMidnightLast` in JS (#1537); `startTimeOrderGuard.test.js` requires both keys.
+- **Display (owner, 2026-11-28):** a late set shows its REAL date and names its night: "Mon, Aug 3 (Sunday night)", "Aug 3 12:25 AM, Sunday night". Day dividers and "Day N" stay keyed to the night. This supersedes #689's festival-day date.
 - **Never remove or lower this threshold.** Any sort, filter, or conflict-detection that touches performance times must apply the same offset or delegate to `prepareBands`.
 
 ### Multi-row schedule saves check the FINAL state (#1161)

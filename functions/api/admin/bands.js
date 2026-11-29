@@ -21,7 +21,11 @@ import { checkConflicts } from "../../utils/timeConflicts.js";
 import { parseOrigin } from "../../utils/parseOrigin.js";
 import { normalizeBandName } from "../../utils/bandName.js";
 import { sortableName } from "../../utils/sortableName.js";
-import { afterMidnightLastSql, eventLocalFestivalToday } from "../../utils/eventDay.js";
+import {
+  afterMidnightLastSql,
+  compareStartTimesAfterMidnightLast,
+  eventLocalFestivalToday,
+} from "../../utils/eventDay.js";
 import { getClientIP, parseJsonObjectBody } from "../../utils/request.js";
 
 // SQLite `ORDER BY` can't strip a leading article inline (#587), so the SQL
@@ -32,11 +36,14 @@ import { getClientIP, parseJsonObjectBody } from "../../utils/request.js";
 // puts NULLs last. Only used by the eventId branch below — the no-eventId
 // (roster) branch sorts on name alone (#710 removed its per-performance
 // bare columns).
+// Night first (a multi-day lineup must not interleave nights), then clock time
+// with after-midnight sets after the evening ones (#1537 review: the SQL order
+// alone is discarded by this re-sort, so the threshold must apply here too).
 function compareStartTimeNullsLast(a, b) {
-  if (a.start_time == null && b.start_time == null) return 0;
-  if (a.start_time == null) return 1;
-  if (b.start_time == null) return -1;
-  return a.start_time < b.start_time ? -1 : a.start_time > b.start_time ? 1 : 0;
+  const nightA = a.performance_date ?? "";
+  const nightB = b.performance_date ?? "";
+  if (nightA !== nightB) return nightA < nightB ? -1 : 1;
+  return compareStartTimesAfterMidnightLast(a.start_time, b.start_time);
 }
 
 async function getEventStatus(DB, eventId) {
@@ -136,7 +143,7 @@ export async function onRequestGet(context) {
         LEFT JOIN venues v ON p.venue_id = v.id
         JOIN events e ON p.event_id = e.id
         WHERE p.event_id = ?
-        ORDER BY ${afterMidnightLastSql()}, p.start_time NULLS LAST, bp.name
+        ORDER BY COALESCE(p.performance_date, e.date), ${afterMidnightLastSql()}, p.start_time NULLS LAST, bp.name
       `,
       )
         .bind(eventId)

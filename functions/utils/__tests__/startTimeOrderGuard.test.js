@@ -26,7 +26,7 @@ function walk(dir) {
 }
 
 describe("start_time ORDER BY clauses are after-midnight aware (#1537)", () => {
-  it("every ORDER BY on start_time in functions/ includes afterMidnightLastSql()", () => {
+  it("every ORDER BY on start_time in functions/ sorts by night, then afterMidnightLastSql()", () => {
     const offenders = [];
     for (const file of walk(FUNCTIONS_DIR)) {
       const rel = path.relative(FUNCTIONS_DIR, file).split(path.sep).join("/");
@@ -34,7 +34,13 @@ describe("start_time ORDER BY clauses are after-midnight aware (#1537)", () => {
       readFileSync(file, "utf8")
         .split("\n")
         .forEach((line, i) => {
-          if (ORDER_BY_START_TIME.test(line) && !line.includes("afterMidnightLastSql(")) {
+          // The threshold key alone orders one night correctly, but across a
+          // multi-day event it sorts night 2's 21:00 ahead of night 1's 00:30;
+          // the festival night (performance_date) must come first.
+          if (
+            ORDER_BY_START_TIME.test(line) &&
+            !(line.includes("afterMidnightLastSql(") && line.includes("performance_date"))
+          ) {
             offenders.push(`${rel}:${i + 1}: ${line.trim()}`);
           }
         });

@@ -229,7 +229,7 @@ describe('getTimeDescription never names a weekday (#681)', () => {
   })
 })
 
-describe('getTimeDescription date fallback renders the festival day (#689)', () => {
+describe('getTimeDescription date fallback: real date plus the night it belongs to (#689, #1536)', () => {
   // #689 Finding 1: the >2-weeks fallback derived the date from the raw
   // (post-prepareBands +1-day-offset) startMs, so an after-midnight set
   // rendered the NEXT calendar day — "Aug 8" for a set whose festival day is
@@ -245,7 +245,7 @@ describe('getTimeDescription date fallback renders the festival day (#689)', () 
     delete globalThis.__debugScheduleTime
   })
 
-  it('labels an after-midnight set with its festival day, not the +1-offset calendar day', () => {
+  it('labels an after-midnight set with its real calendar date and names its night', () => {
     // The real Where's Shane? set at Buddies Fest 2: performance_date
     // 2026-08-07, start_time 00:25. prepareBands offsets startMs +1 day, so
     // the raw Date reads Aug 8 00:25; the festival day — what DayDivider
@@ -257,7 +257,9 @@ describe('getTimeDescription date fallback renders the festival day (#689)', () 
     // Expected values derived with the same options the implementation uses,
     // so the assertions stay locale- and timezone-independent in CI (same
     // approach as the #681 tests above).
-    const expectedDate = new Date(2026, 7, 7, 0, 25, 0).toLocaleDateString([], {
+    // The REAL calendar date (Aug 8) plus the night it belongs to (owner
+    // decision 2026-11-28, superseding #689's festival-day date).
+    const expectedDate = new Date(2026, 7, 8, 0, 25, 0).toLocaleDateString([], {
       month: 'short',
       day: 'numeric',
     })
@@ -267,7 +269,7 @@ describe('getTimeDescription date fallback renders the festival day (#689)', () 
       hour12: true,
     })
 
-    expect(getTimeDescription(afterMidnightSet)).toBe(`${expectedDate} ${expectedTime}`)
+    expect(getTimeDescription(afterMidnightSet)).toBe(`${expectedDate} ${expectedTime}, Friday night`)
   })
 
   it("leaves an ordinary evening set's date unchanged in the fallback", () => {

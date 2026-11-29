@@ -65,8 +65,10 @@ export const AFTER_MIDNIGHT_THRESHOLD_TIME = `${String(AFTER_MIDNIGHT_THRESHOLD_
  * the evening ones: 0 for a normal start, 1 for a pre-threshold start. Place it
  * between the festival-night key and `p.start_time` in an ORDER BY, because a
  * bare `p.start_time` sorts a 00:30 set ahead of 21:00. A NULL start gets 0, so
- * the caller's own NULL placement is unchanged. The column is a code-side
- * identifier, never request input.
+ * under `NULLS LAST` it sorts after the evening sets but BEFORE the after-midnight
+ * ones; callers needing NULLs strictly last re-sort in JS with
+ * compareStartTimesAfterMidnightLast. The column is a code-side identifier,
+ * never request input.
  */
 export function afterMidnightLastSql(column = "p.start_time") {
   return `CASE WHEN ${column} < '${AFTER_MIDNIGHT_THRESHOLD_TIME}' THEN 1 ELSE 0 END`;

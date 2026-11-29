@@ -187,11 +187,13 @@ describe('VenuePage — performer cards (#742)', () => {
     // The day label shows the calendar day the set really plays on (#1536:
     // 00:25 on the Aug 7 night is Aug 8, as in the iCal feed) but numbers it by
     // its stored night, so it is still Day 1, never Day 2.
-    expect(screen.getByText('Sat, Aug 8 (Day 1)')).toBeInTheDocument()
+    expect(screen.getByText('Sat, Aug 8 (Friday night, Day 1)')).toBeInTheDocument()
     expect(screen.queryByText(/Day 2/)).not.toBeInTheDocument()
-    // The card's own time description keeps the festival-day date (#689): it
-    // must not read "Aug 8 12:25 AM".
-    expect(screen.queryByText(/^Aug 8 /)).not.toBeInTheDocument()
+    // The card's time line agrees with the day label: the real date, and the
+    // night it belongs to (owner decision 2026-11-28). It must never show the
+    // night's date (Aug 7) against a 12:25 AM time.
+    expect(screen.getByText(/^Aug 8 12:25.*Friday night/i)).toBeInTheDocument()
+    expect(screen.queryByText(/^Aug 7 12:25/i)).not.toBeInTheDocument()
   })
 
   // The "starting soon" pill is fed by the `currentTime` prop directly (not

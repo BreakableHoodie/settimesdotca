@@ -357,7 +357,7 @@ export async function onRequestGet(context) {
         WHERE ${publishedEventStatusSql("e")}
         AND e.date <= ?
         AND COALESCE(e.end_date, e.date) >= ?
-        ORDER BY e.date DESC, ${afterMidnightLastSql()}, p.start_time, v.name
+        ORDER BY e.date DESC, COALESCE(p.performance_date, e.date) ASC, ${afterMidnightLastSql()}, p.start_time, v.name
       `,
         ).bind(today, todayFestivalEnd),
       );
@@ -416,7 +416,7 @@ export async function onRequestGet(context) {
           ORDER BY date ASC
           LIMIT 10
         )
-        ORDER BY e.date ASC, ${afterMidnightLastSql()}, p.start_time, v.name
+        ORDER BY e.date ASC, COALESCE(p.performance_date, e.date) ASC, ${afterMidnightLastSql()}, p.start_time, v.name
       `,
         ).bind(today, today),
       );
@@ -477,7 +477,7 @@ export async function onRequestGet(context) {
           ORDER BY date DESC
           LIMIT ?
         )
-        ORDER BY e.date DESC, ${afterMidnightLastSql()}, p.start_time, v.name
+        ORDER BY e.date DESC, COALESCE(p.performance_date, e.date) ASC, ${afterMidnightLastSql()}, p.start_time, v.name
       `,
         ).bind(todayFestivalEnd, todayFestivalEnd, pastLimit),
       );

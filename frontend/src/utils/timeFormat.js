@@ -83,8 +83,13 @@ export function formatPerformanceDayLabel(performance) {
   // event_end_date being merely non-null treats an event stored with end_date
   // EQUAL to date as multi-day and renders a redundant "(Day 1)" on what is a
   // single-day event (#540/#541).
+  // An after-midnight set shows its real date AND the night it belongs to
+  // (owner decision 2026-11-28): "Mon, Aug 3 (Sunday night)".
+  const nightLabel =
+    isAfterMidnight && perfDay ? `${perfDay.toLocaleDateString('en-US', { weekday: 'long' })} night` : null
+
   if (!eventStart || !eventEnd || !perfDay || eventEnd.getTime() <= eventStart.getTime()) {
-    return dateLabel
+    return nightLabel ? `${dateLabel} (${nightLabel})` : dateLabel
   }
 
   // Math.round (not Math.floor, not a bare division) is load-bearing: across a
@@ -96,7 +101,8 @@ export function formatPerformanceDayLabel(performance) {
   const dayOffset = Math.round((perfDay.getTime() - eventStart.getTime()) / MS_PER_DAY)
   const dayNumber = dayOffset + 1
 
-  return dayNumber >= 1 ? `${dateLabel} (Day ${dayNumber})` : dateLabel
+  const notes = [nightLabel, dayNumber >= 1 ? `Day ${dayNumber}` : null].filter(Boolean)
+  return notes.length > 0 ? `${dateLabel} (${notes.join(', ')})` : dateLabel
 }
 
 export function formatTime(time24, { fallback = '—' } = {}) {

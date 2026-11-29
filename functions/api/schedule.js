@@ -99,7 +99,7 @@ export async function onRequestGet(context) {
       LEFT JOIN venues v ON p.venue_id = v.id
       WHERE p.event_id = ?
         AND (? = 0 OR p.is_announced = 1)
-      ORDER BY ${afterMidnightLastSql()}, p.start_time, v.name
+      ORDER BY p.performance_date, ${afterMidnightLastSql()}, p.start_time, v.name
     `,
     )
       .bind(event.id, event.reveal_mode ?? 0)

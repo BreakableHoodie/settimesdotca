@@ -74,7 +74,7 @@ export async function onRequestGet(context) {
       LEFT JOIN events e ON p.event_id = e.id
       LEFT JOIN venues v ON p.venue_id = v.id
       WHERE LOWER(bp.name) = LOWER(?)
-      ORDER BY e.date DESC, ${afterMidnightLastSql()} DESC, p.start_time DESC
+      ORDER BY e.date DESC, COALESCE(p.performance_date, e.date) DESC, ${afterMidnightLastSql()} DESC, p.start_time DESC
     `,
     )
       .bind(bandName)

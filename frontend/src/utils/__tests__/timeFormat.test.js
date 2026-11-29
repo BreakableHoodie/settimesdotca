@@ -77,7 +77,7 @@ describe('formatPerformanceDayLabel (#739)', () => {
       event_end_date: '2026-08-09',
       start_time: '00:35',
     })
-    expect(label).toBe('Sat, Aug 8 (Day 1)')
+    expect(label).toBe('Sat, Aug 8 (Friday night, Day 1)')
   })
 
   test('a single-day event after-midnight set shows the next calendar day, no Day label (#1536)', () => {
@@ -88,15 +88,15 @@ describe('formatPerformanceDayLabel (#739)', () => {
         event_end_date: null,
         start_time: '00:30',
       })
-    ).toBe('Sun, Aug 9')
+    ).toBe('Sun, Aug 9 (Saturday night)')
   })
 
   test('the 06:00 boundary: 05:59 moves to the next day, 06:00 and an evening set do not (#1536)', () => {
     const base = { performance_date: '2026-08-08', event_date: '2026-08-08', event_end_date: null }
-    expect(formatPerformanceDayLabel({ ...base, start_time: '05:59' })).toBe('Sun, Aug 9')
+    expect(formatPerformanceDayLabel({ ...base, start_time: '05:59' })).toBe('Sun, Aug 9 (Saturday night)')
     expect(formatPerformanceDayLabel({ ...base, start_time: '06:00' })).toBe('Sat, Aug 8')
     expect(formatPerformanceDayLabel({ ...base, start_time: '21:00' })).toBe('Sat, Aug 8')
-    expect(formatPerformanceDayLabel({ ...base, start_time: '00:30:00' })).toBe('Sun, Aug 9')
+    expect(formatPerformanceDayLabel({ ...base, start_time: '00:30:00' })).toBe('Sun, Aug 9 (Saturday night)')
   })
 
   test('without a start_time the stored night is shown unchanged', () => {
@@ -121,7 +121,7 @@ describe('formatPerformanceDayLabel (#739)', () => {
         event_end_date: null,
         start_time: '01:00',
       })
-    ).toBe('Tue, Sep 1')
+    ).toBe('Tue, Sep 1 (Monday night)')
     // 2026-12-31 night -> Jan 1 2027: not the current year (2026), so the year appears.
     expect(
       formatPerformanceDayLabel({
@@ -130,7 +130,7 @@ describe('formatPerformanceDayLabel (#739)', () => {
         event_end_date: null,
         start_time: '00:30',
       })
-    ).toBe('Fri, Jan 1, 2027')
+    ).toBe('Fri, Jan 1, 2027 (Thursday night)')
   })
 
   test('multi-day event with malformed event_date falls back to the plain date label without crashing', () => {

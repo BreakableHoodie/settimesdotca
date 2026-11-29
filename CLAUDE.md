@@ -32,9 +32,9 @@ The `hooks` in `.claude/settings.local.json` automate the mechanical parts (pret
 
 `docs/REPORT_CARD_REVIEW.md` grades the whole repo across twelve categories (SEO added 2026-11), fixes what is safe, and re-grades. It is **tracked in git** so a fresh clone, CI or a delegate can find it (#818's failure was an untracked tree), **and listed in `mkdocs.yml`'s `exclude_docs`**, because `docs/*.md` ships to docs.settimes.ca whatever the `nav` says and this file names past security gaps. Keep the exclusion even if the site is retired again, and never "fix" the missing nav entry: the file is meant to be absent from the site, not merely unlinked.
 
-**Cadence: the start of a release cycle or roughly quarterly**, ideally after a season ends and before the next edition's build-out. It is deliberately not a per-PR gate. It catches drift no diff-scoped reviewer can see: a coverage ratchet ten points below actual, an exported constant imported by nothing while five endpoints copied its value, an override pinned inside its own vulnerable range, a security control with zero coverage (all found by the first run, 2026-08-20, #900–#917).
+**Cadence: the start of a release cycle or roughly quarterly**, ideally after a season ends and before the next edition's build-out. It is deliberately not a per-PR gate. It catches drift no diff-scoped reviewer can see (the first run, #900–#917, found a stale coverage ratchet and an untested security control).
 
-**Its findings are claims until verified.** That first run also filed three wrong assertions and wrote three vacuous tests. Treat the output as a lead list, and correct the record on the issue when a lead does not survive contact.
+**Its findings are claims until verified:** treat the output as a lead list (that first run also filed three wrong assertions), and correct the record on the issue when a lead does not survive contact.
 
 ### Sweep for siblings
 
@@ -167,8 +167,8 @@ Bands starting before 6 AM are "after-midnight" sets that belong to the _previou
 
 - Threshold: `AFTER_MIDNIGHT_THRESHOLD_HOUR = 6`. There are **two** canonical homes, one per side of the build boundary — Pages Functions cannot import from `frontend/`, so a single definition is impossible:
   - **Frontend:** `frontend/src/utils/festivalDays.js` (#550). `frontend/src/utils/bandUtils.js` and `frontend/src/admin/utils/timeUtils.js` (`AFTER_MIDNIGHT_THRESHOLD_MINUTES = AFTER_MIDNIGHT_THRESHOLD_HOUR * 60`) both import it rather than re-encoding `6`.
-  - **Server:** `functions/utils/eventDay.js`, which also exports `eventLocalFestivalToday()` — the festival-day equivalent of `eventLocalToday()`, stepping back one calendar day when the Toronto-local hour is below the threshold. Use it for any "which festival day is it?" question server-side; a plain calendar-day comparison flips at midnight while the festival day is still running (bug class fixed in #751). `eventDay.js` also exports `AFTER_MIDNIGHT_THRESHOLD_TIME` (`"06:00"`, zero-padded), **derived** from the hour rather than typed as a second literal — it exists because `functions/api/events/timeline.js` needs the `HH:MM` string shape for a lexicographic comparison against `performances.start_time`, while `eventLocalFestivalToday()` needs the numeric hour for arithmetic.
-- **Two homes, not more.** `functions/api/events/timeline.js` and `functions/event/[slug].js` both used to re-encode the threshold privately (as `"06:00"` and `6` respectively) instead of importing it (#746, fixed) — both now import from `eventDay.js`. A source-scanning guard (`functions/utils/__tests__/afterMidnightThreshold.test.js`) enforces this **within `functions/` only**: no file there outside `eventDay.js` (and outside `__tests__/**`) may declare the threshold from a literal, and no bare `"06:00"` may appear there outside a comment. The frontend side is deliberately out of its scope — `festivalDays.js` is that side's canonical home and correctly declares `6` itself. **The numeric half is name-based and not airtight:** it matches declarations whose identifier contains `AFTER_MIDNIGHT`, so `const MIDNIGHT_HOUR = 6` would slip past. Widening it to every literal `6` in `functions/` would be pure noise, so the name is the only tractable signal for that shape — the `"06:00"` half is name-independent and has no such gap. Treat the guard as a backstop against the copy-paste that actually happened, not proof no third copy can exist. Do not add a third private copy; import from the appropriate canonical home.
+  - **Server:** `functions/utils/eventDay.js`, which also exports `eventLocalFestivalToday()` (steps back a calendar day before the threshold; use it for any "which festival day is it?" question, #751) and `AFTER_MIDNIGHT_THRESHOLD_TIME` (`"06:00"`, **derived** from the hour, for lexicographic comparison against `performances.start_time`).
+- **Two homes, not more.** `afterMidnightThreshold.test.js` fails any file in `functions/` (outside `eventDay.js` and tests) that declares the threshold from a literal or contains a bare `"06:00"` (#746). Its numeric half is name-based (`AFTER_MIDNIGHT` in the identifier), so it is a backstop, not proof. Import from the canonical home; never add a third copy. Detail: `docs/field-notes/validation-and-caching.md`.
 - Logic: `prepareBands()` moves such a set, and an end before its start, one Toronto calendar day on (`addTorontoDays`), never 24h
 - **Storage:** `performance_date` is the festival **night**, not the calendar date the set falls on (production stores a 00:35 set on the same date as the 23:50 before it). Never step a pre-06:00 start back a day; move only the displayed instant forward (#1448).
 - **Never remove or lower this threshold.** Any sort, filter, or conflict-detection that touches performance times must apply the same offset or delegate to `prepareBands`.
@@ -225,11 +225,11 @@ An event page takes its colours from the edition's poster. `events.theme_colors`
 - **A palette describes ONE poster.** `poster` is the URL it was read from. The event form re-reads whenever the event's poster is not that one, because an upload saves the poster at once while the colours save with the form, so closing the form would otherwise leave a new poster with old colours for good. The public page must ignore a `"poster"` palette whose `poster` is not the event's current `poster_url`; a hand-picked `"manual"` palette applies regardless and is never replaced silently. "Remove colours" on an event with a poster stores `{"v":1,"source":"none","poster":<url>}`, the house theme as a choice for that poster: a bare `null` would be read straight back into colours by the next render (CodeRabbit, #1361). `"none"` is never auto-replaced either, and the public page treats it as no palette. Duplicating an event copies neither the poster nor its palette.
 - **Stored re-serialised, never as submitted.** `validateThemeColorsJson` returns `value`, the palette re-stringified from what it checked; create and PATCH store that. `JSON.parse` keeps the last copy of a repeated key, so the raw text could carry an unchecked first copy to any reader that parses differently.
 - **Extraction is in the admin's browser** (median-cut, then role mapping), never on Workers. The poster host sends no CORS headers, so a canvas cannot read its pixels: `GET /api/admin/events/posters?url=` (editor) returns the same R2 object same origin. It serves only `event-posters/<key>` on the configured poster host, with no slash in the key and no query, and only a stored image type (another stored type is 415 `POSTER_NOT_IMAGE`, logged). It is an R2 read, not a fetch, so the SSRF rule is untouched. A canvas that comes back blank (a browser blocking image reads) is an error, not a grey palette.
-- **Roles:** a colour that already reads as text on the ground (4.5:1) is the accent; one that does not is demoted to the "on now" fill, under ink, rather than darkened into a colour the poster never used. When none reads as text, the one needing the least change is the accent. The dark variant is built from the poster's own ink. Tuned on all 19 production posters. **Not fully deterministic across browsers:** on 5 of 19 posters, two or three colours are near-equally strong and the resampler decides between them (measured with three resamplers at 160 px). Every choice is a real poster colour and passes contrast; the admin sees the preview.
+- **Roles:** a colour that already reads as text on the ground (4.5:1) is the accent; one that does not is demoted to the "on now" fill, under ink, rather than darkened into a colour the poster never used. When none reads as text, the one needing the least change is the accent. The dark variant is built from the poster's own ink. Not fully deterministic across browsers (near-equal colours on some posters); every choice is a real poster colour that passes contrast, and the admin sees the preview.
 - **Contrast is enforced twice:** at extraction, and at render (`readableThemeColours`), so a hand-edited palette can be ugly but never unreadable. Only lightness moves; hue is kept.
 - **The form:** it reads the poster whenever the event has one and no colours from it (a changed poster, an upload whose form was closed, an edition from before palettes), so every edition picks up its poster's colours the next time it is edited. The palette is sent only when it changed in the form, so an unrelated edit never rewrites it and a stored value this version cannot read is kept. Save waits while colours are being read.
 
-**The event page wears it** (`frontend/src/utils/posterTheme.js`, applied on `App.jsx`'s `.event-page` wrapper). The palette becomes CSS custom properties overriding the theme tokens (`--color-bg-*`, `--color-text-*`, `--color-surface*`, `--color-border`, `--color-accent-*`, and the per-theme gradient tokens, which are literals and would otherwise keep the theme's orange); Tailwind utilities resolve `var()` where they are used, so no component knows a palette exists. Light themes (`LIGHT_THEMES` in `ThemeProvider.jsx`) get the light variant. `accent-400` must pass on `accent-500` tints up to `/30` (the hover) and `accent-500/600` under ground-coloured text, because those are the pairings the page uses. **Check a tint as painted** (`composite()`: sRGB alpha over the ground), never with `mix()`, which interpolates in OKLab: an OKLab check passed palettes that rendered at 3.9-4.4:1 (#1396). Derived text tones are re-checked against the ground. A mobile row on stage (`board-now`: strictly start <= now < end, not `isHappeningNow`'s 30-minute window) takes the poster's "on now" fill, sets every text token in the row to the ink (the only colour guaranteed to read on it), and says "On now, until 9:00 PM" in words. Venue stamps are FILLED, white on ink, so they read on any ground (an outlined red stamp falls to ~4.1:1 on the palest allowed grounds); `venueInk.test.js` pins white on every ink at 4.5:1. The page's type is Archivo (self-hosted, OFL, `font-display: optional` so it cannot shift layout), scoped to `.event-page`: `font-display` becomes condensed and `font-mono` wide and tabular.
+**The event page wears it** (`frontend/src/utils/posterTheme.js` on `App.jsx`'s `.event-page`): the palette becomes CSS custom properties overriding the theme tokens, gradient tokens included, so no component knows a palette exists; light themes (`LIGHT_THEMES`) get the light variant. **Check a tint as painted** (`composite()`, sRGB alpha over the ground), never with OKLab `mix()`, which passed palettes rendering at 3.9-4.4:1 (#1396). The on-stage mobile row (`board-now`, strictly start <= now < end) takes the "on now" fill with every text token set to ink. Venue stamps are FILLED, white on ink (`venueInk.test.js` pins 4.5:1). Archivo is self-hosted with `font-display: optional`, scoped to `.event-page`. Full detail: `docs/field-notes/poster-palettes.md`.
 
 **Uploads saved before the form (found in #1248 review, posters and band photos alike).** An upload that names its entity (edit mode) is in the database before the form is saved. Three things keep a cancelled form from writing the old value back, and all three were broken: `PhotoUpload` reports it through `onPersisted` and the parent refreshes its list, **in the background** (`loadEvents({ background: true })`: the full reload swaps the panel for a spinner and unmounts any open modal, which also hid the partial-save message); the event form sends `poster_url` only when it changed in the form; and `EventRow`/`EventCard` re-render on event **identity**, never on a field whitelist, because a row that skips a render hands Edit a stale copy. `PhotoUpload` follows `currentPhoto` after mount, so a form that fills a render late still shows the saved image. `frontend/src/__tests__/photoUploadPersistence.test.js` fails any `<PhotoUpload>` with an entity id but no `onPersisted`, and any `<BandForm>` without `onPhotoPersisted`.
 
@@ -285,7 +285,7 @@ Every other `expires_at` column in the schema is `TEXT` (ISO-8601 / space-separa
 
 Password hashing uses PBKDF2-SHA256 via the Web Crypto API (`functions/utils/crypto.js`). Current format is `pbkdf2$iterations$salt$hash` and is self-describing — `verifyPassword` reads the iteration count from the string itself. A second, older `salt:hash` format (no `pbkdf2$` prefix, predating the versioned format entirely) carries no iteration count at all; it's verified against the hardcoded `LEGACY_ITERATIONS` (100,000) fallback instead.
 
-**`DEFAULT_ITERATIONS` is capped at 100,000, because production refuses more.** The live Workers runtime throws `NotSupportedError: Pbkdf2 failed: iteration counts above 100000 are not supported`. **Node and local `wrangler dev` do not enforce it**, so no local run can catch a higher value. #426 raised the default to 600,000 anyway, and from 2026-06-28 to 2026-10-10 every `hashPassword` call in production threw: **signup and password reset were broken**, and login's "best-effort" rehash failed on every login inside a `catch` that only logged a warning, which is why nobody noticed. OWASP's 600k is not reachable on this platform.
+**`DEFAULT_ITERATIONS` is capped at 100,000, because production refuses more** (`NotSupportedError` above 100000). **Node and local `wrangler dev` do not enforce it**, so no local run catches a higher value; 600,000 (#426) broke signup and password reset in production for three months, unnoticed behind a warn-only `catch`. OWASP's 600k is not reachable here.
 
 The cap is `WORKERS_PBKDF2_MAX_ITERATIONS`, and callers import `DEFAULT_ITERATIONS`; never re-type a count (login's literal `600000` was half the bug). `functions/utils/__tests__/crypto.test.js` emulates the production refusal and scans `functions/` for any over-cap iteration literal; both are in the mutation gate.
 
@@ -403,30 +403,9 @@ All interactions go through `frontend/src/utils/scheduleStorage.js`. Do not writ
 
 ## Public cache TTLs — two tiers, one home
 
-`functions/utils/cacheHeaders.js` owns both public-GET cache values, split by one
-question: **can this change while a show is running?** `CACHE_SHOW_CRITICAL`
-(60s) is for anything rendering live show state — set times, cancellations,
-venue assignments; `CACHE_BROWSE` (300s) is for aggregate-only browse surfaces.
-Deliberately no `stale-while-revalidate`: inside the SWR window a cache serves
-the _stale_ body, so a fan opening the page once still reads a cancelled set as
-playing — see the module header for the full rationale.
+`functions/utils/cacheHeaders.js` owns both public-GET cache values, split by one question: **can this change while a show is running?** `CACHE_SHOW_CRITICAL` (60s) for live show state (set times, cancellations, venue assignments); `CACHE_BROWSE` (300s) for aggregate-only surfaces. No `stale-while-revalidate`: inside the SWR window a cancelled set still reads as playing.
 
-**Judge the projection, not the route name.** `api/bands/stats/[name].js` is
-named for its aggregates but returns per-performance rows, so it is
-show-critical. Its sibling `api/bands/[name].js` was the same shape and sat at a
-hardcoded 300s until the tiers were wired up — a cancelled set read as playing
-for up to five minutes.
-
-That drift was possible because `CACHE_BROWSE` was **exported and imported by
-nothing** while five endpoints hardcoded its exact string. The constant existed;
-the callers copy-pasted the value. `functions/utils/__tests__/cacheHeaders.test.js`
-now scans source for both halves: no API route may hardcode a `max-age` a tier
-already names, and any route projecting `p.start_time`/`p.is_cancelled` must
-import `CACHE_SHOW_CRITICAL`. Three routes are exempt **by name, with reasons**
-in the test — `schedule.js` (env-tunable, already defaults to 60s), `ical.js`
-(a subscribed feed; clients poll on their own schedule and cancellations travel
-as RFC 5545 `STATUS:CANCELLED`), and `events/[id]/recap.js` (gated by
-`concludedEventSql()`, so it can only serve an event that already ended).
+**Judge the projection, not the route name:** a route returning per-performance rows is show-critical whatever it is called. `cacheHeaders.test.js` fails any route that hardcodes a `max-age` a tier names, or projects `p.start_time`/`p.is_cancelled` without `CACHE_SHOW_CRITICAL`; `schedule.js`, `ical.js` and `events/[id]/recap.js` are exempt by name, with reasons in the test. History: `docs/field-notes/validation-and-caching.md`.
 
 ## Metrics & Analytics
 
@@ -572,31 +551,7 @@ Again: `lucia_sessions.id` and `mfa_challenges.token` hold `hashStoredToken(valu
 
 ### Time validation is shape AND range — `isValidTime()` is the only home (#1089)
 
-`isValidTime()` in `functions/utils/validation/datetime.js` checks the `HH:MM`
-shape and _then_ bounds hours to 0-23 and minutes to 0-59. Four write paths
-called it (`bands/bulk.js`, `bulk-preview.js`, `import.js`, `events/wizard.js`);
-three others re-implemented only the shape half inline as `/^\d{2}:\d{2}$/` and
-skipped the bounds -- `api/admin/bands.js` (POST), `api/admin/bands/[id].js`
-(PUT) and `utils/bandProfileResource.js` (profile PUT).
-
-So `"25:99"`, `"24:00"` and `"12:60"` passed validation and were **written to
-the database** as set times that do not exist. `frontend/src/utils/timeFormat.js`
-then rendered `"25:99"` as **`"1:99 PM"`** (25 % 12 = 1, minutes printed
-verbatim) -- worse than the fallback because a dash says "we do not know" while
-`1:99 PM` states a time that is not real.
-
-Nothing in production had such a value; this was a latent gap, found while
-reviewing #1088 and fixed in #1089.
-
-The frontend keeps its **own** bounds by necessity -- Pages Functions cannot be
-imported from `frontend/`, the same two-homes constraint as the after-midnight
-threshold. Keep the two in step.
-
-`functions/utils/__tests__/timeRangeValidation.test.js` scans `functions/` for
-an inline `HH:MM` shape regex outside the canonical validator, because nothing
-about writing one looks wrong at the call site. It also asserts the scan's own
-pattern still matches the shape it hunts -- a source scan whose regex has
-drifted passes while checking nothing.
+`isValidTime()` in `functions/utils/validation/datetime.js` checks the `HH:MM` shape **and** bounds (hours 0-23, minutes 0-59). Every set-time write path calls it; never re-implement the shape check inline (three routes once did, and stored `"25:99"`, rendered as `"1:99 PM"`). The frontend keeps its own bounds (the two-homes constraint, as for the after-midnight threshold): keep them in step. `timeRangeValidation.test.js` scans `functions/` for an inline `HH:MM` regex, and asserts its own pattern still matches. History: `docs/field-notes/validation-and-caching.md`.
 
 ### Never use numbered `?N` SQL placeholders anywhere in `functions/`
 
@@ -700,7 +655,7 @@ Full text: `docs/field-notes/testing-gates.md`.
 
 ### Playwright artifacts carry typed secrets — upload only scrubbed ones
 
-Playwright has no masking: a `fill()` writes the value into the failure page snapshot (Playwright's error-context file), the trace and the HTML report's step titles. This repo is public, so any signed-in GitHub user can download an artifact. On 2026-10-15, 12 artifacts were found holding the E2E admin password; they were deleted and the secret was rotated.
+Playwright has no masking: a `fill()` writes the value into the failure page snapshot (Playwright's error-context file), the trace and the HTML report's step titles. The repo is public, so any signed-in GitHub user can download an artifact (12 once held the E2E admin password).
 
 Every Playwright upload now runs `scripts/scrub-e2e-artifacts.mjs` first, which drops traces and the HTML report, redacts the secret, then reads every remaining file back and exits 1 if anything survives. The upload is gated on `failure() && steps.scrub.outcome == 'success'`. `failure()` alone is still true after a failed scrub step, so a broken scrub would upload the raw files. `scripts/__tests__/scrubE2eArtifacts.test.js` fails the build on any workflow that uploads `playwright-report/`, or uploads `test-results/` without that gate. Need a trace? Reproduce locally.
 
@@ -908,10 +863,7 @@ visitor codes 30 days after an event. Both run daily
 from `scheduled-jobs.yml` through `/api/internal/run-scheduled`. Change a window in
 one and you must change the policy in the same PR.
 
-Until the 2026-10 report card, the 30-day login-attempt window (emails and IPs) and
-the 90-day `api_key.request` window could be removed with every test green:
-the cross-table test seeded neither. `retentionWindows.test.js` now pins both on
-each side of the boundary, and both are in the mutation gate.
+`retentionWindows.test.js` pins every window on each side of its boundary (in the mutation gate).
 
 A failed retention or anonymisation step must turn the daily run red. The workflow
 is the operational check that these published deletion promises actually ran; a

@@ -124,3 +124,21 @@ sets" (three of five write paths did), "these components have no tests" (a bad
 `find`), "the roster query is unbounded" (capped at 500) — and three vacuous
 tests of its own. Treat the output as a lead list to check, not a verdict, and
 correct the record on the issue when a lead does not survive contact.
+
+## Moved from CLAUDE.md (2026-11-28)
+
+Incident narrative trimmed from `CLAUDE.md` to keep it within its budget; the rules stay there.
+
+### PBKDF2: the 600k incident (2026-06-28 to 2026-10-10)
+
+**`DEFAULT_ITERATIONS` is capped at 100,000, because production refuses more.** The live Workers runtime throws `NotSupportedError: Pbkdf2 failed: iteration counts above 100000 are not supported`. **Node and local `wrangler dev` do not enforce it**, so no local run can catch a higher value. #426 raised the default to 600,000 anyway, and from 2026-06-28 to 2026-10-10 every `hashPassword` call in production threw: **signup and password reset were broken**, and login's "best-effort" rehash failed on every login inside a `catch` that only logged a warning, which is why nobody noticed. OWASP's 600k is not reachable on this platform.
+
+### Playwright artifacts: the 2026-10-15 exposure
+
+This repo is public, so any signed-in GitHub user can download an artifact. On 2026-10-15, 12 artifacts were found holding the E2E admin password; they were deleted and the secret was rotated.
+
+### Report card: what the first run found (2026-08-20)
+
+It catches drift no diff-scoped reviewer can see: a coverage ratchet ten points below actual, an exported constant imported by nothing while five endpoints copied its value, an override pinned inside its own vulnerable range, a security control with zero coverage (all found by the first run, 2026-08-20, #900–#917).
+
+**Its findings are claims until verified.** That first run also filed three wrong assertions and wrote three vacuous tests. Treat the output as a lead list, and correct the record on the issue when a lead does not survive contact.

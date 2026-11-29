@@ -197,6 +197,22 @@ export async function onRequestGet(context) {
           // counts once, through the live one.
           const isPlaying = !row.is_cancelled;
           if (isPlaying) event.playingBandIds.add(row.band_id);
+          // Rows are now ordered by night and after-midnight-last, so a band's
+          // cancelled 21:00 can come before its live 00:30. The band's entry
+          // must then be the live set, never a cancelled one beside a count
+          // that says it is playing.
+          if (includeBands && !isFirstSetForBand && isPlaying) {
+            const entry = event.bands.find((b) => b.id === row.band_id);
+            if (entry?.is_cancelled) {
+              Object.assign(entry, {
+                start_time: row.start_time,
+                end_time: row.end_time,
+                venue_id: row.venue_id,
+                venue_name: row.venue_name,
+                is_cancelled: row.is_cancelled,
+              });
+            }
+          }
           if (includeBands && isFirstSetForBand) {
             let url = normalizeHttpUrl(row.url);
             // Try to extract URL from social_links if url is missing. A bare

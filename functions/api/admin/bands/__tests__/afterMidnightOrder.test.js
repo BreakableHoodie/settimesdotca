@@ -35,3 +35,32 @@ describe("admin lineup order: night first, after-midnight sets last within it (#
     expect(bands.map((b) => b.name)).toEqual(["Night One Evening", "Night One Late", "Night Two Evening"]);
   });
 });
+
+describe("admin lineup: a day-one set with no stored date sorts with the event's own night (#1537)", () => {
+  it("a NULL-dated 00:30 follows an explicitly dated 21:00 on the same night", async () => {
+    const { env, rawDb, headers } = createTestEnv({ role: "editor" });
+    const ev = insertEvent(rawDb, { name: "Mixed Dates", slug: "mixed-dates-1537", date: "2027-02-12" });
+    const venue = insertVenue(rawDb, { name: "The Mill" });
+    const late = insertBand(rawDb, {
+      name: "Inherited Late",
+      event_id: ev.id,
+      venue_id: venue.id,
+      start_time: "00:30",
+      end_time: "01:00",
+    });
+    const early = insertBand(rawDb, {
+      name: "Explicit Evening",
+      event_id: ev.id,
+      venue_id: venue.id,
+      start_time: "21:00",
+      end_time: "22:00",
+    });
+    rawDb.prepare("UPDATE performances SET performance_date = NULL WHERE id = ?").run(late.id);
+    rawDb.prepare("UPDATE performances SET performance_date = ? WHERE id = ?").run("2027-02-12", early.id);
+
+    const request = new Request(`https://example.test/api/admin/bands?event_id=${ev.id}`, { headers });
+    const res = await bandsHandler.onRequestGet({ request, env, data: { user: { role: "editor" } } });
+    const { bands } = await res.json();
+    expect(bands.map((b) => b.name)).toEqual(["Explicit Evening", "Inherited Late"]);
+  });
+});

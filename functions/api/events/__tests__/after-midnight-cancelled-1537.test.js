@@ -164,3 +164,31 @@ describe("ORDER BY sweep (#1537): event details", () => {
     expect(payload.bands.map((b) => b.name)).toEqual(["Evening", "Late"]);
   });
 });
+
+describe("timeline keeps a band's live set as its entry when another of its sets is cancelled (#1537 review)", () => {
+  it("cancelled 21:00 then live 00:30: the band entry is the live set, not cancelled", async () => {
+    const { env, rawDb, event } = setup({ status: "published", date: "2099-02-13", slug: "rep-1537" });
+    const venue = insertVenue(rawDb, { name: "The Mill" });
+    const cancelledSet = insertBand(rawDb, {
+      name: "Two Sets",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "21:00",
+      end_time: "22:00",
+    });
+    insertBand(rawDb, {
+      name: "Two Sets",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "00:30",
+      end_time: "01:00",
+    });
+    cancel(rawDb, cancelledSet);
+    const response = await timelineHandler({ request: new Request("https://example.test/api/events/timeline"), env });
+    const data = await response.json();
+    const ev = [...data.now, ...data.upcoming, ...data.past].find((e) => e.slug === "rep-1537");
+    const entry = ev.bands.find((b) => b.name === "Two Sets");
+    expect(entry.is_cancelled).toBeFalsy();
+    expect(entry.start_time).toBe("00:30");
+  });
+});

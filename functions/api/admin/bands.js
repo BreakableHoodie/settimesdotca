@@ -40,8 +40,10 @@ import { getClientIP, parseJsonObjectBody } from "../../utils/request.js";
 // with after-midnight sets after the evening ones (#1537 review: the SQL order
 // alone is discarded by this re-sort, so the threshold must apply here too).
 function compareStartTimeNullsLast(a, b) {
-  const nightA = a.performance_date ?? "";
-  const nightB = b.performance_date ?? "";
+  // festival_night is COALESCE(performance_date, event date): a day-one set may
+  // store NULL and inherit the event's date, and must sort with that night.
+  const nightA = a.festival_night ?? a.performance_date ?? "";
+  const nightB = b.festival_night ?? b.performance_date ?? "";
   if (nightA !== nightB) return nightA < nightB ? -1 : 1;
   return compareStartTimesAfterMidnightLast(a.start_time, b.start_time);
 }
@@ -137,7 +139,8 @@ export async function onRequestGet(context) {
           bp.members,
           bp.for_fans_of,
           v.name as venue_name,
-          e.name as event_name
+          e.name as event_name,
+          COALESCE(p.performance_date, e.date) as festival_night
         FROM performances p
         JOIN band_profiles bp ON p.band_profile_id = bp.id
         LEFT JOIN venues v ON p.venue_id = v.id

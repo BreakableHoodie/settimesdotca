@@ -59,6 +59,7 @@ describe('SharePreviewPage — after-midnight sets on a multi-day route', () => 
       'Night2 Evening',
     ])
     expect(rows[0]).toHaveTextContent('Sat, Feb 13')
-    expect(rows[1]).toHaveTextContent('Sun, Feb 14, 12:15 AM')
+    expect(rows[1]).toHaveTextContent('Sun, Feb 14, 12:15 AM (Saturday night)')
+    expect(rows[0]).not.toHaveTextContent('night')
   })
 })

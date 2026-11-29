@@ -75,7 +75,16 @@ function festivalDayLabel(band) {
   const afterMidnight = time && time.hour < AFTER_MIDNIGHT_THRESHOLD_HOUR
   const shown = afterMidnight ? addTorontoDays(band.performance_date, 1) : band.performance_date
   const [year, month, day] = shown.split('-').map(Number)
-  return new Date(year, month - 1, day).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+  const date = new Date(year, month - 1, day).toLocaleDateString([], {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
+  if (!afterMidnight) return { date, night: null }
+  // A late set also names its night (owner decision 2026-11-28), shown after
+  // the time: "Sun, Feb 14, 12:15 AM (Saturday night)".
+  const [ny, nm, nd] = band.performance_date.split('-').map(Number)
+  return { date, night: `${new Date(ny, nm - 1, nd).toLocaleDateString('en-US', { weekday: 'long' })} night` }
 }
 
 function formatSetTime(band) {
@@ -254,8 +263,10 @@ export default function SharePreviewPage() {
                   // stamp a date on every row of a single-night route.
                   const knownDays = new Set(list.map(b => sortKey(b).day).filter(d => d !== UNKNOWN_DAY))
                   const multiDay = knownDays.size > 1
-                  const dayLabel = multiDay ? festivalDayLabel(band) : null
-                  const parts = [dayLabel, formatSetTime(band), band.venue].filter(Boolean)
+                  const day = multiDay ? festivalDayLabel(band) : null
+                  const time = formatSetTime(band)
+                  const timeWithNight = time && day?.night ? `${time} (${day.night})` : time
+                  const parts = [day?.date, timeWithNight, band.venue].filter(Boolean)
                   return <p className="mt-1 text-sm text-text-secondary">{parts.join(', ')}</p>
                 })()}
             </li>

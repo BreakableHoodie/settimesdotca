@@ -59,9 +59,9 @@ export function formatPerformanceDayLabel(performance) {
   // A malformed date string is non-empty, so a caller guarding on "is the date
   // field set?" would still reach this. Return null rather than letting
   // toLocaleDateString render the literal text "Invalid Date" onto the page.
-  const startHour = Number.parseInt(String(performance?.start_time ?? '').split(':')[0], 10)
-  const isAfterMidnight =
-    /^\d{1,2}:\d{2}(:\d{2})?$/.test(String(performance?.start_time ?? '')) && startHour < AFTER_MIDNIGHT_THRESHOLD_HOUR
+  // Only a real clock time counts ("00:99" is not one; formatTime rejects it).
+  const timeMatch = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(String(performance?.start_time ?? ''))
+  const isAfterMidnight = Boolean(timeMatch) && Number(timeMatch[1]) < AFTER_MIDNIGHT_THRESHOLD_HOUR
   const shownDate = isAfterMidnight ? addTorontoDays(rawDate, 1) || rawDate : rawDate
   const displayDate = parseLocalDate(shownDate) || new Date(shownDate)
   if (Number.isNaN(displayDate.getTime())) return null

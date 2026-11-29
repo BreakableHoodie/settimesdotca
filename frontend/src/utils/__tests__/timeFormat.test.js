@@ -99,6 +99,12 @@ describe('formatPerformanceDayLabel (#739)', () => {
     expect(formatPerformanceDayLabel({ ...base, start_time: '00:30:00' })).toBe('Sun, Aug 9 (Saturday night)')
   })
 
+  test('an impossible clock time never moves the date (00:99 is not after midnight)', () => {
+    const base = { performance_date: '2026-08-08', event_date: '2026-08-08', event_end_date: null }
+    expect(formatPerformanceDayLabel({ ...base, start_time: '00:99' })).toBe('Sat, Aug 8')
+    expect(formatPerformanceDayLabel({ ...base, start_time: '00:30:99' })).toBe('Sat, Aug 8')
+  })
+
   test('without a start_time the stored night is shown unchanged', () => {
     expect(
       formatPerformanceDayLabel({ performance_date: '2026-08-08', event_date: '2026-08-08', event_end_date: null })

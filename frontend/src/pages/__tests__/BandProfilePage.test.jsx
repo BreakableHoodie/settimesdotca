@@ -271,6 +271,60 @@ describe('BandProfilePage — stage-mates', () => {
     // No section, no empty-state box
     expect(screen.queryByRole('region', { name: /shared a bill with/i })).not.toBeInTheDocument()
   })
+
+  it('renders the stage-mates in the same pass as the profile (no later insertion to shift it)', async () => {
+    let resolveMates
+    fetchPublicJson.mockImplementation(url => {
+      if (url.includes('/stage-mates')) return new Promise(resolve => (resolveMates = resolve))
+      return Promise.resolve(BASE_BAND)
+    })
+
+    renderPage('206')
+    // The profile waits for its stage-mates rather than rendering first.
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(screen.queryByRole('heading', { level: 1, name: 'ALL' })).not.toBeInTheDocument()
+
+    resolveMates([{ id: 10, name: 'Stage Mate One', shared_events: 2 }])
+    await screen.findByRole('heading', { level: 1, name: 'ALL' })
+    expect(screen.getByRole('region', { name: /shared a bill with/i })).toBeInTheDocument()
+  })
+
+  it('stops a pending stage-mates request when the profile fails to load', async () => {
+    let signal
+    fetchPublicJson.mockImplementation((url, options) => {
+      if (url.includes('/stage-mates')) {
+        signal = options?.signal
+        return new Promise(() => {}) // never answers
+      }
+      return Promise.reject(Object.assign(new Error('Band not found'), { status: 404 }))
+    })
+
+    renderPage('206')
+    await screen.findByText(/couldn't find a profile/i)
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('never holds the profile back: stage-mates that do not answer are dropped after the grace period', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let signal
+      fetchPublicJson.mockImplementation((url, options) => {
+        if (url.includes('/stage-mates')) {
+          signal = options?.signal
+          return new Promise(() => {}) // hangs
+        }
+        return Promise.resolve(BASE_BAND)
+      })
+
+      renderPage('206')
+      await vi.advanceTimersByTimeAsync(1100)
+      await screen.findByRole('heading', { level: 1, name: 'ALL' })
+      expect(screen.queryByRole('region', { name: /shared a bill with/i })).not.toBeInTheDocument()
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 // ---------------------------------------------------------------------------

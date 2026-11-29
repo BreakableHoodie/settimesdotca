@@ -23,16 +23,20 @@ import { detectDraftConflicts } from "../../../utils/timeConflicts.js";
 import { eventLocalFestivalToday } from "../../../utils/eventDay.js";
 import { normalizeBandName } from "../../../utils/bandName.js";
 import { inkForNewVenueOrNull } from "../../../utils/venueInk.js";
-import { findVenueByName, normalizeVenueName } from "../../../utils/venueName.js";
+import { findVenueByName, normalizeVenueName, venueNameKey } from "../../../utils/venueName.js";
 
 // The wizard's whole lineup is new, so every row counts as changed. It goes
 // through detectDraftConflicts, the one home for "conflicts on the final
 // arrangement" (CLAUDE.md #1161), so a rule change there reaches the wizard too.
-function findConflict(bands, eventDate) {
+//
+// Venues are compared by their matching key, not their index: two entries that
+// differ only in case or spacing become ONE venue row (#1538), so their sets
+// must clash with each other here, before anything is written.
+function findConflict(bands, eventDate, venues) {
   const rows = bands.map((b, i) => ({
     id: i,
     name: b.name,
-    venue_id: b.venueIndex,
+    venue_id: venueNameKey(venues[b.venueIndex].name),
     start_time: b.startTime,
     end_time: b.endTime,
   }));
@@ -162,7 +166,7 @@ export async function onRequestPost(context) {
   }
 
   // Detect time conflicts before touching the DB (new event = no pre-existing performances).
-  const conflict = findConflict(sanitizedBands, date);
+  const conflict = findConflict(sanitizedBands, date, sanitizedVenues);
   if (conflict) {
     return new Response(JSON.stringify({ error: `Schedule conflict: ${conflict}` }), {
       status: 409,

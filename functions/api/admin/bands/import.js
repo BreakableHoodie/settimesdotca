@@ -56,8 +56,14 @@ export async function onRequestPost(context) {
   }
 
   // Resolve venues by name (case-insensitive) up front.
-  const venues = await DB.prepare("SELECT id, name FROM venues").all();
-  const venueByName = new Map((venues.results || []).map((v) => [venueNameKey(v.name), v.id]));
+  // Same rule as findVenueByName: matching key, lowest id wins among
+  // near-duplicates, so an import and the wizard always pick the same venue.
+  const venues = await DB.prepare("SELECT id, name FROM venues ORDER BY id").all();
+  const venueByName = new Map();
+  for (const v of venues.results || []) {
+    const key = venueNameKey(v.name);
+    if (!venueByName.has(key)) venueByName.set(key, v.id);
+  }
 
   // Validate every row before writing anything — import is all-or-nothing.
   const errors = [];

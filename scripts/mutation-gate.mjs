@@ -2300,6 +2300,16 @@ export const MUTATIONS = [
   // to frontend/, and vitest runs from there with the frontend's own config.
   // ==========================================================================
   {
+    id: "fe-between-seasons-past-opens-before-paint",
+    invariant:
+      "CLAUDE.md 'Mission & Scope' — between seasons EventTimeline auto-expands Past, before the first paint (a passive effect shifted the home page 0.303)",
+    stack: "frontend",
+    file: "src/components/EventTimeline.jsx",
+    find: "  useLayoutEffect(() => {\n    const hasRawNow",
+    replace: "  useEffect(() => {\n    const hasRawNow",
+    tests: ["src/components/__tests__/EventTimeline.test.jsx"],
+  },
+  {
     id: "fe-event-page-helmet-title",
     invariant:
       "CLAUDE.md 'Page titles come from <Helmet><title>; never assign document.title' — the event page's own <title> replaces a stale one once loaded (no direct document.title backs it up)",

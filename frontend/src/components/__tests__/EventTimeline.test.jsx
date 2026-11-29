@@ -1860,3 +1860,70 @@ describe('EventTimeline artist links navigate client-side (#985 follow-up)', () 
     expect(screen.getByTestId('location-state')).toHaveTextContent('link-event')
   })
 })
+
+// Between seasons (no event now or upcoming), the timeline opens Past by itself.
+// That must happen before the browser paints: done in a passive effect, the
+// notice painted with Past closed and then Past opened above it, shifting the
+// page (CLS 0.303 on / in production, 2026-11-28). Under act() every effect is
+// flushed in one go, which hides the difference, so this renders with React's
+// real scheduling and records each DOM state with a MutationObserver: its
+// callback runs right after the task that changed the DOM, so a state that
+// lasted until a later task (one the browser could paint) is observed.
+describe('EventTimeline between seasons: Past opens before the first paint', () => {
+  const past = { venues: [], bands: [], band_count: 0, venue_count: 0, ticket_url: null, status: 'archived' }
+  let previousActEnvironment
+
+  beforeEach(() => {
+    previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT
+    globalThis.IS_REACT_ACT_ENVIRONMENT = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(url =>
+        url.startsWith('/api/events/timeline')
+          ? Promise.resolve(
+              jsonResponse({
+                now: [],
+                upcoming: [],
+                past: [{ ...past, id: 9, name: 'Old Fest', slug: 'old-fest', date: '2020-05-10' }],
+              })
+            )
+          : Promise.reject(new Error(`Unexpected fetch URL: ${url}`))
+      )
+    )
+  })
+
+  afterEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('never shows the between-seasons notice with Past still closed', async () => {
+    const { createRoot } = await import('react-dom/client')
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const states = []
+    const observer = new globalThis.MutationObserver(() => {
+      const text = container.textContent
+      states.push({ notice: text.includes('No upcoming events right now'), pastOpen: text.includes('Old Fest') })
+    })
+    observer.observe(container, { childList: true, subtree: true, characterData: true })
+
+    const root = createRoot(container)
+    root.render(
+      <MemoryRouter>
+        <EventTimeline />
+      </MemoryRouter>
+    )
+    for (let i = 0; i < 100 && !container.textContent.includes('Old Fest'); i++) {
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    observer.disconnect()
+    root.unmount()
+    container.remove()
+
+    expect(container.textContent).toBe('')
+    expect(states.some(s => s.notice && s.pastOpen)).toBe(true)
+    expect(states.filter(s => s.notice && !s.pastOpen)).toEqual([])
+  })
+})

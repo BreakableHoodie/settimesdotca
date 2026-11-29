@@ -6,6 +6,7 @@ import {
   eventLocalFestivalToday,
   eventLocalClock,
   AFTER_MIDNIGHT_THRESHOLD_TIME,
+  afterMidnightLastSql,
 } from "../../utils/eventDay.js";
 import { concludedEventSql, publishedEventStatusSql } from "../../utils/eventVisibility.js";
 import { formatOrigin, formatVenueAddress } from "../../utils/formatPlace.js";
@@ -172,6 +173,7 @@ export async function onRequestGet(context) {
             poster_url: normalizeHttpUrl(row.poster_url),
             bands: includeBands ? [] : null,
             bandIds: new Set(),
+            playingBandIds: new Set(),
             venues: new Map(),
           });
         }
@@ -189,6 +191,12 @@ export async function onRequestGet(context) {
           // Set) correctly counted it once.
           const isFirstSetForBand = !event.bandIds.has(row.band_id);
           event.bandIds.add(row.band_id);
+          // A cancelled set still shows (struck through) but is not a band
+          // playing: `band_count` and a venue's `band_count` count only sets
+          // that are on (#1537). A band with one cancelled and one live set
+          // counts once, through the live one.
+          const isPlaying = !row.is_cancelled;
+          if (isPlaying) event.playingBandIds.add(row.band_id);
           if (includeBands && isFirstSetForBand) {
             let url = normalizeHttpUrl(row.url);
             // Try to extract URL from social_links if url is missing. A bare
@@ -236,7 +244,7 @@ export async function onRequestGet(context) {
           // not a per-row tally — a band playing the same venue twice (two
           // sets) must count once, so a per-venue `bandIds` Set (stripped
           // from the final response below) gates the increment.
-          if (row.venue_id) {
+          if (row.venue_id && isPlaying) {
             if (!event.venues.has(row.venue_id)) {
               event.venues.set(row.venue_id, {
                 id: row.venue_id,
@@ -266,7 +274,7 @@ export async function onRequestGet(context) {
         poster_url: normalizeHttpUrl(event.poster_url),
         age_restriction: event.age_restriction,
         presented_by: event.presented_by,
-        band_count: event.bandIds.size,
+        band_count: event.playingBandIds.size,
         venue_count: event.venues.size,
         bands: includeBands ? event.bands : undefined,
         // Strip the internal `bandIds` Set — the public shape stays
@@ -349,7 +357,7 @@ export async function onRequestGet(context) {
         WHERE ${publishedEventStatusSql("e")}
         AND e.date <= ?
         AND COALESCE(e.end_date, e.date) >= ?
-        ORDER BY e.date DESC, p.start_time, v.name
+        ORDER BY e.date DESC, ${afterMidnightLastSql()}, p.start_time, v.name
       `,
         ).bind(today, todayFestivalEnd),
       );
@@ -408,7 +416,7 @@ export async function onRequestGet(context) {
           ORDER BY date ASC
           LIMIT 10
         )
-        ORDER BY e.date ASC, p.start_time, v.name
+        ORDER BY e.date ASC, ${afterMidnightLastSql()}, p.start_time, v.name
       `,
         ).bind(today, today),
       );
@@ -469,7 +477,7 @@ export async function onRequestGet(context) {
           ORDER BY date DESC
           LIMIT ?
         )
-        ORDER BY e.date DESC, p.start_time, v.name
+        ORDER BY e.date DESC, ${afterMidnightLastSql()}, p.start_time, v.name
       `,
         ).bind(todayFestivalEnd, todayFestivalEnd, pastLimit),
       );

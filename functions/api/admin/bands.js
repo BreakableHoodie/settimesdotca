@@ -21,7 +21,7 @@ import { checkConflicts } from "../../utils/timeConflicts.js";
 import { parseOrigin } from "../../utils/parseOrigin.js";
 import { normalizeBandName } from "../../utils/bandName.js";
 import { sortableName } from "../../utils/sortableName.js";
-import { eventLocalFestivalToday } from "../../utils/eventDay.js";
+import { afterMidnightLastSql, eventLocalFestivalToday } from "../../utils/eventDay.js";
 import { getClientIP, parseJsonObjectBody } from "../../utils/request.js";
 
 // SQLite `ORDER BY` can't strip a leading article inline (#587), so the SQL
@@ -136,7 +136,7 @@ export async function onRequestGet(context) {
         LEFT JOIN venues v ON p.venue_id = v.id
         JOIN events e ON p.event_id = e.id
         WHERE p.event_id = ?
-        ORDER BY p.start_time NULLS LAST, bp.name
+        ORDER BY ${afterMidnightLastSql()}, p.start_time NULLS LAST, bp.name
       `,
       )
         .bind(eventId)

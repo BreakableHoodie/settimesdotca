@@ -66,22 +66,71 @@ describe('formatPerformanceDayLabel (#739)', () => {
     expect(label).toBe('Fri, Aug 7 (Day 1)')
   })
 
-  // The after-midnight interaction (#739): performance_date already stores
-  // the EVENING a set belongs to, so a 00:35 set stored under day 1 must
-  // stay "(Day 1)" — the 6AM after-midnight threshold must NOT be applied a
-  // second time on top of performance_date. This function takes no
-  // start_time input at all, so an implementation that reached for
-  // AFTER_MIDNIGHT_THRESHOLD_HOUR here would be adding a parameter/behavior
-  // that doesn't belong — asserting the plain day-1 case is exactly what
-  // catches a wrongly-reintroduced offset if start_time were later wired in.
-  test('a 00:35 set stored under performance_date=day 1 stays "(Day 1)", not shifted to Day 2', () => {
+  // The after-midnight interaction (#739, #1536): performance_date stores the
+  // festival NIGHT, so a 00:35 set under day 1 is still "(Day 1)" -- the Day N
+  // number is never shifted. The DATE shown is the real calendar day it plays
+  // on: Aug 8, matching the iCal feed.
+  test('a 00:35 set stored under day 1 stays "(Day 1)" but shows the next calendar day (#1536)', () => {
     const label = formatPerformanceDayLabel({
       performance_date: '2026-08-07',
       event_date: '2026-08-07',
       event_end_date: '2026-08-09',
       start_time: '00:35',
     })
-    expect(label).toBe('Fri, Aug 7 (Day 1)')
+    expect(label).toBe('Sat, Aug 8 (Day 1)')
+  })
+
+  test('a single-day event after-midnight set shows the next calendar day, no Day label (#1536)', () => {
+    expect(
+      formatPerformanceDayLabel({
+        performance_date: '2026-08-08',
+        event_date: '2026-08-08',
+        event_end_date: null,
+        start_time: '00:30',
+      })
+    ).toBe('Sun, Aug 9')
+  })
+
+  test('the 06:00 boundary: 05:59 moves to the next day, 06:00 and an evening set do not (#1536)', () => {
+    const base = { performance_date: '2026-08-08', event_date: '2026-08-08', event_end_date: null }
+    expect(formatPerformanceDayLabel({ ...base, start_time: '05:59' })).toBe('Sun, Aug 9')
+    expect(formatPerformanceDayLabel({ ...base, start_time: '06:00' })).toBe('Sat, Aug 8')
+    expect(formatPerformanceDayLabel({ ...base, start_time: '21:00' })).toBe('Sat, Aug 8')
+    expect(formatPerformanceDayLabel({ ...base, start_time: '00:30:00' })).toBe('Sun, Aug 9')
+  })
+
+  test('without a start_time the stored night is shown unchanged', () => {
+    expect(
+      formatPerformanceDayLabel({ performance_date: '2026-08-08', event_date: '2026-08-08', event_end_date: null })
+    ).toBe('Sat, Aug 8')
+    expect(
+      formatPerformanceDayLabel({
+        performance_date: '2026-08-08',
+        event_date: '2026-08-08',
+        event_end_date: null,
+        start_time: 'TBD',
+      })
+    ).toBe('Sat, Aug 8')
+  })
+
+  test('an after-midnight set rolls the month and the year, and the year suffix follows the shown date', () => {
+    expect(
+      formatPerformanceDayLabel({
+        performance_date: '2026-08-31',
+        event_date: '2026-08-31',
+        event_end_date: null,
+        start_time: '01:00',
+      })
+    ).toBe('Tue, Sep 1')
+    // 2026-12-31 night -> Jan 1 2027: not the current year (2026), so the year appears.
+    expect(
+      formatPerformanceDayLabel({
+        performance_date: '2026-12-31',
+        event_date: '2026-12-31',
+        event_end_date: null,
+        start_time: '00:30',
+      })
+    ).toBe('Fri, Jan 1, 2027')
   })
 
   test('multi-day event with malformed event_date falls back to the plain date label without crashing', () => {

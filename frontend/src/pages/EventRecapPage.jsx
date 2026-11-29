@@ -7,9 +7,26 @@ import PosterImage from '../components/PosterImage'
 import { buildBandProfileHref, buildBandProfileState } from '../utils/bandProfileLink'
 import { fetchPublicJson } from '../utils/publicApi'
 import { trackVisitOnce } from '../utils/metrics'
+import { compareStartTimesAfterMidnightLast } from '../utils/festivalDays'
 import { parseLocalDate } from '../utils/timeFormat'
 
 const SELECTED_BANDS_KEY = 'selectedBandsByEvent'
+
+// `is_cancelled` is a raw SQLite 0/1 integer. A cancelled set stays in the
+// archived lineup, struck through, but is not a set that was played (#1537).
+const isCancelled = band => Boolean(band.is_cancelled)
+
+function CancelledBadge() {
+  return (
+    <span className="inline-block bg-warning-500/25 text-text-primary text-xs font-semibold px-2 py-0.5 rounded-sm">
+      Cancelled
+    </span>
+  )
+}
+
+function BandName({ band }) {
+  return isCancelled(band) ? <s>{band.name}</s> : band.name
+}
 
 function getSavedPerformanceIds(eventSlug) {
   if (typeof window === 'undefined') {
@@ -61,13 +78,16 @@ function groupBandsByVenue(bands) {
   return Array.from(venueMap.values())
     .map(venue => ({
       ...venue,
-      bands: [...venue.bands].sort((a, b) => {
-        const aTime = a.start_time || '99:99'
-        const bTime = b.start_time || '99:99'
-        return aTime.localeCompare(bTime)
-      }),
+      // The API already orders by festival night; within a venue, sort on
+      // night first, then clock time with after-midnight sets last.
+      bands: [...venue.bands].sort(
+        (a, b) =>
+          (a.performance_date || '').localeCompare(b.performance_date || '') ||
+          compareStartTimesAfterMidnightLast(a.start_time, b.start_time)
+      ),
+      setCount: venue.bands.filter(band => !isCancelled(band)).length,
     }))
-    .sort((a, b) => b.bands.length - a.bands.length || a.name.localeCompare(b.name))
+    .sort((a, b) => b.setCount - a.setCount || a.name.localeCompare(b.name))
 }
 
 function StatCard({ label, value }) {
@@ -99,7 +119,7 @@ export default function EventRecapPage() {
   const bands = Array.isArray(data?.bands) ? data.bands : []
   const savedPerformanceIds = event ? getSavedPerformanceIds(event.slug) : new Set()
   const savedBands = bands.filter(band => savedPerformanceIds.has(band.performance_id))
-  const missedBands = bands.filter(band => !savedPerformanceIds.has(band.performance_id))
+  const missedBands = bands.filter(band => !savedPerformanceIds.has(band.performance_id) && !isCancelled(band))
   const venueRecap = groupBandsByVenue(bands)
 
   useEffect(() => {
@@ -268,8 +288,13 @@ export default function EventRecapPage() {
                           state={buildBandProfileState(event.slug)}
                           className="font-medium text-accent-400 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-400"
                         >
-                          {band.name}
+                          <BandName band={band} />
                         </Link>
+                        {isCancelled(band) && (
+                          <span className="ml-2">
+                            <CancelledBadge />
+                          </span>
+                        )}
                         <div className="mt-1 text-sm text-text-tertiary">
                           {band.venue_name || 'Unscheduled'}
                           {(band.start_time || band.end_time) &&
@@ -293,8 +318,13 @@ export default function EventRecapPage() {
                           state={buildBandProfileState(event.slug)}
                           className="font-medium text-accent-400 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-400"
                         >
-                          {band.name}
+                          <BandName band={band} />
                         </Link>
+                        {isCancelled(band) && (
+                          <span className="ml-2">
+                            <CancelledBadge />
+                          </span>
+                        )}
                         <div className="mt-1 text-sm text-text-tertiary">
                           {band.venue_name || 'Unscheduled'}
                           {(band.start_time || band.end_time) &&
@@ -332,7 +362,7 @@ export default function EventRecapPage() {
                         {venue.id === 'unscheduled' && !hasVenueData ? 'Lineup' : venue.name}
                       </h3>
                       <p className="text-sm text-text-tertiary">
-                        {venue.bands.length} {venue.bands.length === 1 ? 'set' : 'sets'} on the night
+                        {venue.setCount} {venue.setCount === 1 ? 'set' : 'sets'} on the night
                       </p>
                     </div>
                     <Link
@@ -353,8 +383,9 @@ export default function EventRecapPage() {
                           state={buildBandProfileState(event.slug)}
                           className="min-w-0 truncate text-accent-400 hover:underline"
                         >
-                          {band.name}
+                          <BandName band={band} />
                         </Link>
+                        {isCancelled(band) && <CancelledBadge />}
                         {/* Roster-only archives have neither start nor end time recorded —
                             render nothing rather than "TBD–TBD" (#614). */}
                         {(band.start_time || band.end_time) && (
@@ -387,7 +418,7 @@ export default function EventRecapPage() {
                         state={buildBandProfileState(event.slug)}
                         className="text-accent-400 font-medium hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-400 rounded"
                       >
-                        {band.name}
+                        <BandName band={band} />
                       </Link>
                       {band.genre && <span className="ml-2 text-text-tertiary text-sm">{band.genre}</span>}
                       <div className="mt-0.5 text-text-tertiary text-sm">
@@ -397,7 +428,8 @@ export default function EventRecapPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      {band.is_returning === false && (
+                      {isCancelled(band) && <CancelledBadge />}
+                      {band.is_returning === false && !isCancelled(band) && (
                         <span className="inline-block bg-accent-400/20 text-accent-400 text-xs font-medium px-2 py-0.5 rounded-sm">
                           First timer
                         </span>

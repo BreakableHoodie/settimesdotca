@@ -2558,6 +2558,95 @@ export const MUTATIONS = [
     replace: "} catch (countError) {\n      throw countError;",
     tests: ["functions/api/admin/events/__tests__/events.test.js"],
   },
+  {
+    id: "recap-after-midnight-order",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' \u2014 the recap sorts after-midnight sets after the evening ones, not by raw start_time text (#1537)",
+    file: "functions/api/events/[id]/recap.js",
+    find: "return compareStartTimesAfterMidnightLast(a.start_time, b.start_time);",
+    replace: "return a.start_time == null ? 1 : b.start_time == null ? -1 : a.start_time < b.start_time ? -1 : 1;",
+    tests: ["functions/api/events/__tests__/after-midnight-cancelled-1537.test.js"],
+  },
+  {
+    id: "after-midnight-last-comparator",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' \u2014 the server comparator ranks a pre-threshold start after every evening start (#1537)",
+    file: "functions/utils/eventDay.js",
+    find: "const lateA = a < AFTER_MIDNIGHT_THRESHOLD_TIME ? 1 : 0;",
+    replace: "const lateA = 0;",
+    tests: [
+      "functions/utils/__tests__/startTimeOrderGuard.test.js",
+      "functions/api/events/__tests__/after-midnight-cancelled-1537.test.js",
+    ],
+  },
+  {
+    id: "details-order-after-midnight-last",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' \u2014 a SQL ORDER BY on start_time carries the after-midnight key, here the event details list (#1537)",
+    file: "functions/api/events/[id]/details.js",
+    find: "${afterMidnightLastSql()}, p.start_time, b.name, p.id",
+    replace: "p.start_time, b.name, p.id",
+    tests: ["functions/api/events/__tests__/after-midnight-cancelled-1537.test.js"],
+  },
+  {
+    id: "recap-cancelled-not-counted",
+    invariant:
+      "CLAUDE.md 'Pulling a band from a live lineup' \u2014 a cancelled set is kept out of the recap's total_sets (#1537)",
+    file: "functions/api/events/[id]/recap.js",
+    find: "        totalSets++;\n",
+    replace: "",
+    tests: ["functions/api/events/__tests__/after-midnight-cancelled-1537.test.js"],
+  },
+  {
+    id: "timeline-cancelled-not-counted",
+    invariant:
+      "CLAUDE.md 'Pulling a band from a live lineup' \u2014 a cancelled set is kept out of the timeline card's band_count (#1537)",
+    file: "functions/api/events/timeline.js",
+    find: "band_count: event.playingBandIds.size,",
+    replace: "band_count: event.bandIds.size,",
+    tests: ["functions/api/events/__tests__/after-midnight-cancelled-1537.test.js"],
+  },
+  {
+    id: "fe-day-label-after-midnight-next-day",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' \u2014 formatPerformanceDayLabel shows the next calendar day for a pre-06:00 start, while the Day N number stays on the stored night (#1536)",
+    stack: "frontend",
+    file: "src/utils/timeFormat.js",
+    find: "const shownDate = isAfterMidnight ? addTorontoDays(rawDate, 1) || rawDate : rawDate",
+    replace: "const shownDate = rawDate",
+    tests: ["src/utils/__tests__/timeFormat.test.js"],
+  },
+  {
+    id: "fe-recap-venue-sort-after-midnight",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' \u2014 the recap page's per-venue sort puts after-midnight sets last (#1537)",
+    stack: "frontend",
+    file: "src/pages/EventRecapPage.jsx",
+    find: "compareStartTimesAfterMidnightLast(a.start_time, b.start_time)",
+    replace: "(a.start_time || '99:99').localeCompare(b.start_time || '99:99')",
+    tests: ["src/pages/__tests__/EventRecapPage.afterMidnightCancelled.test.jsx"],
+  },
+  {
+    id: "fe-share-preview-night-not-stepped-back",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' \u2014 the shared-route day key is the stored festival night; an after-midnight set is never stepped a night early (#1448)",
+    stack: "frontend",
+    file: "src/pages/SharePreviewPage.jsx",
+    find: "if (!Number.isNaN(parsed.getTime())) day = parsed.getTime()",
+    replace:
+      "if (!Number.isNaN(parsed.getTime())) day = parsed.getTime() - (time.hour < AFTER_MIDNIGHT_THRESHOLD_HOUR ? 86400000 : 0)",
+    tests: ["src/pages/__tests__/SharePreviewPage.afterMidnight.test.jsx"],
+  },
+  {
+    id: "fe-recap-cancelled-not-counted",
+    invariant:
+      "CLAUDE.md 'Pulling a band from a live lineup' \u2014 the recap page's per-venue set count excludes cancelled sets (#1537)",
+    stack: "frontend",
+    file: "src/pages/EventRecapPage.jsx",
+    find: "setCount: venue.bands.filter(band => !isCancelled(band)).length",
+    replace: "setCount: venue.bands.length",
+    tests: ["src/pages/__tests__/EventRecapPage.afterMidnightCancelled.test.jsx"],
+  },
 ];
 
 // ============================================================================

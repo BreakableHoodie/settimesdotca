@@ -39,6 +39,21 @@ export const AFTER_MIDNIGHT_THRESHOLD_HOUR = 6
 // functions/utils/eventDay.js), for building festival-day boundaries.
 export const AFTER_MIDNIGHT_THRESHOLD_TIME = `${String(AFTER_MIDNIGHT_THRESHOLD_HOUR).padStart(2, '0')}:00`
 
+/**
+ * Comparator for "HH:MM" start times that puts after-midnight sets (before
+ * AFTER_MIDNIGHT_THRESHOLD_TIME) AFTER the evening ones, and a missing time
+ * last of all. A bare text compare sorts 00:30 ahead of 21:00. Only valid
+ * within ONE festival night; across nights, sort on the stored date first.
+ */
+export const compareStartTimesAfterMidnightLast = (a, b) => {
+  if (!a && !b) return 0
+  if (!a) return 1
+  if (!b) return -1
+  const lateA = a < AFTER_MIDNIGHT_THRESHOLD_TIME ? 1 : 0
+  const lateB = b < AFTER_MIDNIGHT_THRESHOLD_TIME ? 1 : 0
+  return lateA - lateB || a.localeCompare(b)
+}
+
 const parseDateParts = dateStr => {
   const [year, month, day] = dateStr.split('-').map(Number)
   return { year, month, day }

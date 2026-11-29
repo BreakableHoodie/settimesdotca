@@ -23,6 +23,7 @@ import { detectDraftConflicts } from "../../../utils/timeConflicts.js";
 import { eventLocalFestivalToday } from "../../../utils/eventDay.js";
 import { normalizeBandName } from "../../../utils/bandName.js";
 import { inkForNewVenueOrNull } from "../../../utils/venueInk.js";
+import { findVenueByName, normalizeVenueName } from "../../../utils/venueName.js";
 
 // The wizard's whole lineup is new, so every row counts as changed. It goes
 // through detectDraftConflicts, the one home for "conflicts on the final
@@ -87,7 +88,7 @@ export async function onRequestPost(context) {
   let sanitizedVenues;
   try {
     sanitizedVenues = venuesInput.map((v, i) => {
-      const venueName = sanitizeString(String(v?.name || ""));
+      const venueName = normalizeVenueName(sanitizeString(String(v?.name || "")));
       if (!venueName || venueName.length > FIELD_LIMITS.venueName.max) {
         throw new Error(`Venue ${i + 1}: name is required (max ${FIELD_LIMITS.venueName.max} chars)`);
       }
@@ -194,14 +195,16 @@ export async function onRequestPost(context) {
     for (const v of sanitizedVenues) {
       // A new venue gets its stamp ink here too (#1248): the wizard is how
       // editions are usually built, so its venues must not stay uncoloured.
-      const existing = await DB.prepare(`SELECT id FROM venues WHERE name = ?`).bind(v.name).first();
+      // Matched on a normalised name (#1538); a reused venue is left exactly as
+      // it is: editors cannot rename it or change its ink or address.
+      const existing = await findVenueByName(DB, v.name);
       if (!existing) {
         const inkColor = await inkForNewVenueOrNull(DB, v.name);
         await DB.prepare(`INSERT OR IGNORE INTO venues (name, address, ink_color) VALUES (?, ?, ?)`)
           .bind(v.name, v.address, inkColor)
           .run();
       }
-      const venue = await DB.prepare(`SELECT id FROM venues WHERE name = ?`).bind(v.name).first();
+      const venue = existing || (await findVenueByName(DB, v.name));
       venueIds.push(venue.id);
     }
 

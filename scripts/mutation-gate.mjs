@@ -2195,6 +2195,24 @@ export const MUTATIONS = [
     tests: ["functions/api/admin/events/__tests__/wizard.test.js"],
   },
   {
+    id: "venue-name-match-wizard",
+    invariant:
+      "CLAUDE.md 'Poster-led event palettes' \u2014 a venue is matched on a normalised name (trimmed, single-spaced, case-insensitive), so the wizard reuses 'The Iron Horse' for 'the iron horse' instead of creating a second venue with its own ink (#1538)",
+    file: "functions/api/admin/events/wizard.js",
+    find: "      const existing = await findVenueByName(DB, v.name);",
+    replace: '      const existing = await DB.prepare("SELECT id FROM venues WHERE name = ?").bind(v.name).first();',
+    tests: ["functions/api/admin/events/__tests__/wizard.test.js"],
+  },
+  {
+    id: "venue-name-match-create",
+    invariant:
+      "CLAUDE.md 'Poster-led event palettes' \u2014 POST /api/admin/venues refuses a case or whitespace variant of an existing venue name with 409 (#1538)",
+    file: "functions/api/admin/venues.js",
+    find: "    const existingVenue = await findVenueByName(DB, name);",
+    replace: '    const existingVenue = await DB.prepare("SELECT id FROM venues WHERE name = ?").bind(name).first();',
+    tests: ["functions/api/admin/venues/__tests__/venues.test.js"],
+  },
+  {
     id: "venue-ink-lookup-never-blocks-creation",
     invariant:
       "CLAUDE.md 'Poster-led event palettes' \u2014 a failed ink lookup creates the venue without one; it never blocks creation (#1248)",

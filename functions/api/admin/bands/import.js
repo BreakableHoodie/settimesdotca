@@ -10,6 +10,7 @@ import { auditLog, checkPermission } from "../_middleware.js";
 import { getClientIP, parseJsonObjectBody } from "../../../utils/request.js";
 import { isValidTime, validateSetTimes } from "../../../utils/validation.js";
 import { normalizeBandName } from "../../../utils/bandName.js";
+import { venueNameKey } from "../../../utils/venueName.js";
 
 const MAX_IMPORT_ROWS = 200;
 const MAX_NAME_LENGTH = 200;
@@ -56,7 +57,7 @@ export async function onRequestPost(context) {
 
   // Resolve venues by name (case-insensitive) up front.
   const venues = await DB.prepare("SELECT id, name FROM venues").all();
-  const venueByName = new Map((venues.results || []).map((v) => [v.name.toLowerCase(), v.id]));
+  const venueByName = new Map((venues.results || []).map((v) => [venueNameKey(v.name), v.id]));
 
   // Validate every row before writing anything — import is all-or-nothing.
   const errors = [];
@@ -88,7 +89,7 @@ export async function onRequestPost(context) {
     }
     let venueId = null;
     if (row.venue) {
-      const key = String(row.venue).trim().toLowerCase();
+      const key = venueNameKey(row.venue);
       if (!venueByName.has(key)) {
         errors.push(`Row ${rowNum}: venue "${row.venue}" not found`);
         return null;

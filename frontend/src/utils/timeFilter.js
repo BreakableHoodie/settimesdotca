@@ -326,22 +326,19 @@ export function getTimeDescription(performance) {
 
   // Default to formatted date and time
   //
-  // The date comes from the FESTIVAL day, not the raw startMs (#689): an
-  // after-midnight set's startMs is already offset +1 calendar day by
-  // prepareBands() (bandUtils.js), so the raw Date's date is one day ahead of
-  // the evening the set belongs to — e.g. a set that started 00:25 on Aug 7
-  // reads "Aug 8" here while DayDivider renders "Aug 7" for the same set.
-  // festivalDayStart() resolves the correct festival day, shifting back a
-  // calendar day for sub-6AM clock times. Note the this-week / next-week
-  // branches do NOT share this resolution: they compare raw startMs against
-  // week boundaries and render no date at all, so there is nothing for the
-  // +1-day offset to skew there. The clock time itself is likewise unaffected
-  // by the offset, so it comes from the raw timestamp.
+  // The date is the REAL calendar day the set starts on (owner decision
+  // 2026-11-28, superseding #689's festival-day date): prepareBands() has
+  // already moved an after-midnight set's startMs to the next morning, so the
+  // raw date is right. Such a set also names the night it belongs to, so it
+  // still reads as part of that evening: "Aug 3 12:25 AM, Sunday night".
   const rawStart = new Date(startTime)
   const festivalDay = festivalDayStart(startTime)
-  return `${festivalDay.toLocaleDateString([], {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'America/Toronto',
-  })} ${rawStart.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/Toronto' })}${durationStr}`
+  const dateOpts = { month: 'short', day: 'numeric', timeZone: 'America/Toronto' }
+  const shownDate = rawStart.toLocaleDateString([], dateOpts)
+  const nightDate = festivalDay.toLocaleDateString([], dateOpts)
+  const night =
+    shownDate !== nightDate
+      ? `, ${festivalDay.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'America/Toronto' })} night`
+      : ''
+  return `${shownDate} ${rawStart.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/Toronto' })}${night}${durationStr}`
 }

@@ -152,8 +152,8 @@ describe('VenuePage — performer cards (#742)', () => {
   // (AFTER_MIDNIGHT_THRESHOLD_HOUR = 6). Its performance_date is stored as
   // the evening it belongs to (2026-08-07), per the repo-wide convention
   // (CLAUDE.md "After-midnight band sorting"). The day label must reflect
-  // that evening, NOT the calendar date the clock happened to roll over to.
-  it('groups an after-midnight set with the PREVIOUS evening, not the calendar date of its start time', async () => {
+  // that evening in the card's time description, and the "(Day N)" number.
+  it('numbers an after-midnight set by the PREVIOUS evening and shows its real calendar day in the day label', async () => {
     // Pinned for the same reason as the multi-day test above, but here the
     // exact date matters. The clock is pinned EARLIER than two weeks before
     // the set so getTimeDescription's date-fallback branch actually runs —
@@ -184,9 +184,16 @@ describe('VenuePage — performer cards (#742)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Prohibition Warehouse' })).toBeInTheDocument()
 
     expect(screen.getByText("Where's Shane?")).toBeInTheDocument()
-    expect(screen.getByText('Fri, Aug 7 (Day 1)')).toBeInTheDocument()
-    expect(screen.queryByText(/Aug 8/)).not.toBeInTheDocument()
+    // The day label shows the calendar day the set really plays on (#1536:
+    // 00:25 on the Aug 7 night is Aug 8, as in the iCal feed) but numbers it by
+    // its stored night, so it is still Day 1, never Day 2.
+    expect(screen.getByText('Sat, Aug 8 (Friday night, Day 1)')).toBeInTheDocument()
     expect(screen.queryByText(/Day 2/)).not.toBeInTheDocument()
+    // The card's time line agrees with the day label: the real date, and the
+    // night it belongs to (owner decision 2026-11-28). It must never show the
+    // night's date (Aug 7) against a 12:25 AM time.
+    expect(screen.getByText(/^Aug 8 12:25.*Friday night/i)).toBeInTheDocument()
+    expect(screen.queryByText(/^Aug 7 12:25/i)).not.toBeInTheDocument()
   })
 
   // The "starting soon" pill is fed by the `currentTime` prop directly (not

@@ -50,7 +50,26 @@ describe("GET /api/schedule/share/[slug] — bands detail", () => {
     // performance_date drives the preview's festival-day sort on multi-day
     // events, so it has to be asserted, not just present in the shape.
     expect(body.bands[0]).toHaveProperty("performance_date");
-    expect(body.bands[0].performance_date).toBe(perf.performance_date ?? null);
+    // A day-one set may store no date and inherit the event's; the snapshot
+    // returns the effective night so the preview never sees an unknown day
+    // (#1541 review: NULL day-one sets sorted last and lost every day label).
+    expect(body.bands[0].performance_date).toBe(perf.performance_date ?? event.date);
+  });
+
+  test("a set with no stored performance_date returns the event's date (#1541)", async () => {
+    const { env, rawDb, event, venue } = seed();
+    const perf = insertBand(rawDb, { name: "Day One", event_id: event.id, venue_id: venue.id, start_time: "21:00" });
+    rawDb.prepare("UPDATE performances SET performance_date = NULL WHERE id = ?").run(perf.id);
+    insertShareLink(rawDb, {
+      slug: "nulldate1",
+      event_id: event.id,
+      event_slug: "vol17",
+      performance_ids: [perf.id],
+      band_names: ["Day One"],
+    });
+    const res = await onRequestGet({ request: makeRequest("nulldate1"), params: { slug: "nulldate1" }, env });
+    const body = await res.json();
+    expect(body.bands[0].performance_date).toBe(event.date);
   });
 
   test("keeps performance_ids and band_names unchanged so the ?import=1 apply flow still works", async () => {

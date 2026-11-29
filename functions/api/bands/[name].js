@@ -2,7 +2,7 @@ import { getPublicDataGateResponse } from "../../utils/publicGate.js";
 import { CACHE_SHOW_CRITICAL } from "../../utils/cacheHeaders.js";
 import { normalizeBandName } from "../../utils/bandName.js";
 import { safeReflectSocialLinks } from "../../utils/validation.js";
-import { eventLocalFestivalToday } from "../../utils/eventDay.js";
+import { afterMidnightLastSql, eventLocalFestivalToday } from "../../utils/eventDay.js";
 import { publicEventStatusSql } from "../../utils/eventVisibility.js";
 import { BAND_LINK_FIELD_KEYS } from "../../utils/bandLinkFields.js";
 import { isCanonicalPositiveId } from "../../utils/validation/ids.js";
@@ -115,7 +115,7 @@ export async function onRequestGet(context) {
       WHERE p.band_profile_id = ?
         AND ${publicEventStatusSql("e")}
         AND (e.reveal_mode = 0 OR p.is_announced = 1)
-      ORDER BY e.date DESC, p.start_time
+      ORDER BY e.date DESC, COALESCE(p.performance_date, e.date) ASC, ${afterMidnightLastSql()}, p.start_time
     `,
     )
       .bind(bandProfile.id)

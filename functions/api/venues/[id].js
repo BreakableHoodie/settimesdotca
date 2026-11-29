@@ -7,7 +7,7 @@
 import { getPublicDataGateResponse } from "../../utils/publicGate.js";
 import { CACHE_SHOW_CRITICAL } from "../../utils/cacheHeaders.js";
 import { validateId } from "../../utils/validation.js";
-import { eventLocalFestivalToday } from "../../utils/eventDay.js";
+import { afterMidnightLastSql, eventLocalFestivalToday } from "../../utils/eventDay.js";
 import { publicEventStatusSql, publicRevealedPerformanceExistsSql } from "../../utils/eventVisibility.js";
 
 function json(body, status = 200, extraHeaders = {}) {
@@ -84,7 +84,7 @@ export async function onRequestGet(context) {
       -- bp.name and p.id are the deterministic tie-break: without them two sets
       -- sharing an event date, performance date and start time come back in
       -- whatever order SQLite happens to produce, which can differ run to run.
-      ORDER BY e.date DESC, COALESCE(p.performance_date, e.date) ASC, p.start_time, bp.name, p.id
+      ORDER BY e.date DESC, COALESCE(p.performance_date, e.date) ASC, ${afterMidnightLastSql()}, p.start_time, bp.name, p.id
     `,
     )
       .bind(id)

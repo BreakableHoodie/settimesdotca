@@ -49,8 +49,9 @@ function VenuePerformerCard({ perf, venueName, currentTime }) {
   // sets at 8 PM on three different nights all read as a bare "8:00 PM" with
   // nothing to tell them apart. formatPerformanceDayLabel is the explicit,
   // already-multi-day-aware carrier: it adds "(Day N)", suppresses itself on
-  // single-day events (#540/#541), and does NOT re-offset an after-midnight
-  // set's stored (already-previous-evening) date.
+  // single-day events (#540/#541), numbers an after-midnight set by its stored
+  // night, and shows the calendar day it really plays on (#1536; needs
+  // start_time, which `perf` carries).
   const dayLabel = formatPerformanceDayLabel(perf)
 
   return (

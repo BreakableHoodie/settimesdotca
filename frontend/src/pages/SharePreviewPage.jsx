@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Alert, BandCardSkeleton } from '../components/ui'
 import { fetchPublicJson } from '../utils/publicApi'
 import { trackVisitOnce } from '../utils/metrics'
-import { AFTER_MIDNIGHT_THRESHOLD_HOUR } from '../utils/festivalDays'
+import { AFTER_MIDNIGHT_THRESHOLD_HOUR, addTorontoDays } from '../utils/festivalDays'
 
 /** Sentinel for an unresolvable date — sorts last, and never counts as a festival day. */
 const UNKNOWN_DAY = Number.MAX_SAFE_INTEGER
@@ -43,22 +43,15 @@ function sortKey(band) {
   const afterMidnight = h < AFTER_MIDNIGHT_THRESHOLD_HOUR
   const minutes = h * 60 + m + (afterMidnight ? 24 * 60 : 0)
 
-  // A 00:15 set stored on Aug 3 belongs to Aug 2's evening, so its FESTIVAL day
-  // is one calendar day earlier. Sorting on the raw date would split an evening
-  // across two groups on a multi-day event; sorting on clock time alone (the
-  // previous version) would interleave days that share a start time.
-  //
-  // Step back a CALENDAR day, not a fixed 24h: on a DST boundary a local day is
-  // 23 or 25 hours long, so subtracting 86_400_000ms lands on the wrong date.
-  // setDate() goes through the calendar and stays correct across the transition.
+  // `performance_date` is the festival NIGHT (a 00:15 set stored on Aug 2 plays
+  // after the Aug 2 evening lineup), so it is the day key as stored. Stepping an
+  // after-midnight set back a day (as this once did) put it a night EARLY: ahead
+  // of the whole evening on a multi-day route, under a spurious earlier day (#1448).
   let day = UNKNOWN_DAY
   if (band.performance_date) {
     // This instant is a sort key only; it is never compared with now or displayed as a time.
     const parsed = new Date(`${band.performance_date}T00:00:00`)
-    if (!Number.isNaN(parsed.getTime())) {
-      if (afterMidnight) parsed.setDate(parsed.getDate() - 1)
-      day = parsed.getTime()
-    }
+    if (!Number.isNaN(parsed.getTime())) day = parsed.getTime()
   }
   return { day, minutes }
 }
@@ -69,11 +62,29 @@ function compareBands(a, b) {
   return ka.day - kb.day || ka.minutes - kb.minutes
 }
 
-/** Festival day label, shown only when a route spans more than one. */
+/**
+ * Day label for a set on a multi-day route. Sort and grouping use the festival
+ * NIGHT (`performance_date`); the label shows the calendar day the set really
+ * plays on, so a 12:15 AM set reads as the next morning (#1536), as everywhere
+ * else.
+ */
 function festivalDayLabel(band) {
   const key = sortKey(band).day
   if (key === UNKNOWN_DAY) return null
-  return new Date(key).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+  const time = parseTime(band.start_time)
+  const afterMidnight = time && time.hour < AFTER_MIDNIGHT_THRESHOLD_HOUR
+  const shown = afterMidnight ? addTorontoDays(band.performance_date, 1) : band.performance_date
+  const [year, month, day] = shown.split('-').map(Number)
+  const date = new Date(year, month - 1, day).toLocaleDateString([], {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
+  if (!afterMidnight) return { date, night: null }
+  // A late set also names its night (owner decision 2026-11-28), shown after
+  // the time: "Sun, Feb 14, 12:15 AM (Saturday night)".
+  const [ny, nm, nd] = band.performance_date.split('-').map(Number)
+  return { date, night: `${new Date(ny, nm - 1, nd).toLocaleDateString('en-US', { weekday: 'long' })} night` }
 }
 
 function formatSetTime(band) {
@@ -252,8 +263,10 @@ export default function SharePreviewPage() {
                   // stamp a date on every row of a single-night route.
                   const knownDays = new Set(list.map(b => sortKey(b).day).filter(d => d !== UNKNOWN_DAY))
                   const multiDay = knownDays.size > 1
-                  const dayLabel = multiDay ? festivalDayLabel(band) : null
-                  const parts = [dayLabel, formatSetTime(band), band.venue].filter(Boolean)
+                  const day = multiDay ? festivalDayLabel(band) : null
+                  const time = formatSetTime(band)
+                  const timeWithNight = time && day?.night ? `${time} (${day.night})` : time
+                  const parts = [day?.date, timeWithNight, band.venue].filter(Boolean)
                   return <p className="mt-1 text-sm text-text-secondary">{parts.join(', ')}</p>
                 })()}
             </li>

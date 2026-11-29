@@ -3,6 +3,7 @@ import { CACHE_SHOW_CRITICAL } from "../../../utils/cacheHeaders.js";
 import { normalizeHttpUrl, validateId } from "../../../utils/validation.js";
 import { publicEventStatusSql } from "../../../utils/eventVisibility.js";
 import { formatVenueAddress } from "../../../utils/formatPlace.js";
+import { afterMidnightLastSql } from "../../../utils/eventDay.js";
 
 /**
  * Public API: Get event details (bands + venues) for a single published event
@@ -86,7 +87,7 @@ export async function onRequestGet(context) {
       -- p.id is the final, UNIQUE key -- name alone still ties when one band
       -- plays two sets at the same time slot, and SQLite gives no stable order
       -- for a full tie. Matches the venues/[id].js ordering.
-      ORDER BY COALESCE(p.performance_date, ?) ASC, p.start_time, b.name, p.id
+      ORDER BY COALESCE(p.performance_date, ?) ASC, ${afterMidnightLastSql()}, p.start_time, b.name, p.id
     `,
     )
       .bind(eventId, event.reveal_mode ?? 0, event.date)

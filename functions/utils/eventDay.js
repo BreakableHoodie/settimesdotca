@@ -61,6 +61,35 @@ export const AFTER_MIDNIGHT_THRESHOLD_HOUR = 6;
 export const AFTER_MIDNIGHT_THRESHOLD_TIME = `${String(AFTER_MIDNIGHT_THRESHOLD_HOUR).padStart(2, "0")}:00`;
 
 /**
+ * SQL sort key that puts after-midnight sets (start before the threshold) AFTER
+ * the evening ones: 0 for a normal start, 1 for a pre-threshold start. Place it
+ * between the festival-night key and `p.start_time` in an ORDER BY, because a
+ * bare `p.start_time` sorts a 00:30 set ahead of 21:00. A NULL start gets 0, so
+ * under `NULLS LAST` it sorts after the evening sets but BEFORE the after-midnight
+ * ones; callers needing NULLs strictly last re-sort in JS with
+ * compareStartTimesAfterMidnightLast. The column is a code-side identifier,
+ * never request input.
+ */
+export function afterMidnightLastSql(column = "p.start_time") {
+  return `CASE WHEN ${column} < '${AFTER_MIDNIGHT_THRESHOLD_TIME}' THEN 1 ELSE 0 END`;
+}
+
+/**
+ * Comparator twin of afterMidnightLastSql() for rows already in memory:
+ * "HH:MM" strings, after-midnight starts last, NULL/empty starts last of all.
+ */
+export function compareStartTimesAfterMidnightLast(a, b) {
+  // null, undefined and "" are all a missing start: last.
+  if (!a && !b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  const lateA = a < AFTER_MIDNIGHT_THRESHOLD_TIME ? 1 : 0;
+  const lateB = b < AFTER_MIDNIGHT_THRESHOLD_TIME ? 1 : 0;
+  if (lateA !== lateB) return lateA - lateB;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
  * The current FESTIVAL day in America/Toronto — the calendar day, except
  * between local midnight and AFTER_MIDNIGHT_THRESHOLD_HOUR, when it is still
  * the previous date.

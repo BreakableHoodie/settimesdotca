@@ -1,3 +1,5 @@
+import { AFTER_MIDNIGHT_THRESHOLD_HOUR, addTorontoDays } from './festivalDays'
+
 /**
  * Format 24-hour time to 12-hour format with AM/PM
  * @param {string} time24 - Time in 24-hour format (e.g., "14:30")
@@ -35,14 +37,19 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24
  *   with an `end_date` equal to its `date`.
  * - The year is shown only when it is not the current year, so an archived
  *   performance keeps the context that places it in time.
- * - `performance_date` already stores the EVENING a set belongs to, so no
- *   after-midnight (6AM) offset is applied here on top of it — that would
- *   wrongly push a 00:35 set stored under day 1 to "(Day 2)".
+ * - `performance_date` already stores the festival NIGHT a set belongs to, so
+ *   the "(Day N)" number is read from it as stored: a 00:35 set under day 1 is
+ *   still Day 1, never "(Day 2)".
+ * - The DATE shown is the real calendar day the set plays on (#1536): a set
+ *   starting before AFTER_MIDNIGHT_THRESHOLD_HOUR happens the morning after
+ *   its night, so the label moves one Toronto calendar day on, matching the
+ *   iCal feed and `prepareBands`. This needs `start_time`; without it the
+ *   stored night is shown.
  * - Day offset arithmetic uses parseLocalDate (calendar-local midnight), not
  *   `new Date('YYYY-MM-DD')`, which parses as UTC midnight and shifts the
  *   day in UTC-negative timezones.
  *
- * @param {{performance_date?: string|null, event_date?: string|null, event_end_date?: string|null}} performance
+ * @param {{performance_date?: string|null, start_time?: string|null, event_date?: string|null, event_end_date?: string|null}} performance
  * @returns {string|null}
  */
 export function formatPerformanceDayLabel(performance) {
@@ -52,7 +59,11 @@ export function formatPerformanceDayLabel(performance) {
   // A malformed date string is non-empty, so a caller guarding on "is the date
   // field set?" would still reach this. Return null rather than letting
   // toLocaleDateString render the literal text "Invalid Date" onto the page.
-  const displayDate = parseLocalDate(rawDate) || new Date(rawDate)
+  // Only a real clock time counts ("00:99" is not one; formatTime rejects it).
+  const timeMatch = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(String(performance?.start_time ?? ''))
+  const isAfterMidnight = Boolean(timeMatch) && Number(timeMatch[1]) < AFTER_MIDNIGHT_THRESHOLD_HOUR
+  const shownDate = isAfterMidnight ? addTorontoDays(rawDate, 1) || rawDate : rawDate
+  const displayDate = parseLocalDate(shownDate) || new Date(shownDate)
   if (Number.isNaN(displayDate.getTime())) return null
   // Keep the year on anything outside the current one. A band's history spans
   // years, and "Sun, May 22" strips the only thing that places an archived set
@@ -72,8 +83,13 @@ export function formatPerformanceDayLabel(performance) {
   // event_end_date being merely non-null treats an event stored with end_date
   // EQUAL to date as multi-day and renders a redundant "(Day 1)" on what is a
   // single-day event (#540/#541).
+  // An after-midnight set shows its real date AND the night it belongs to
+  // (owner decision 2026-11-28): "Mon, Aug 3 (Sunday night)".
+  const nightLabel =
+    isAfterMidnight && perfDay ? `${perfDay.toLocaleDateString('en-US', { weekday: 'long' })} night` : null
+
   if (!eventStart || !eventEnd || !perfDay || eventEnd.getTime() <= eventStart.getTime()) {
-    return dateLabel
+    return nightLabel ? `${dateLabel} (${nightLabel})` : dateLabel
   }
 
   // Math.round (not Math.floor, not a bare division) is load-bearing: across a
@@ -85,7 +101,8 @@ export function formatPerformanceDayLabel(performance) {
   const dayOffset = Math.round((perfDay.getTime() - eventStart.getTime()) / MS_PER_DAY)
   const dayNumber = dayOffset + 1
 
-  return dayNumber >= 1 ? `${dateLabel} (Day ${dayNumber})` : dateLabel
+  const notes = [nightLabel, dayNumber >= 1 ? `Day ${dayNumber}` : null].filter(Boolean)
+  return notes.length > 0 ? `${dateLabel} (${notes.join(', ')})` : dateLabel
 }
 
 export function formatTime(time24, { fallback = '—' } = {}) {

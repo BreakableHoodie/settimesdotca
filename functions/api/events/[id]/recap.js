@@ -2,18 +2,23 @@ import { getPublicDataGateResponse } from "../../../utils/publicGate.js";
 import { normalizeHttpUrl, validateId } from "../../../utils/validation.js";
 import { sortableName } from "../../../utils/sortableName.js";
 import { concludedEventSql, publicEventStatusSql } from "../../../utils/eventVisibility.js";
-import { eventLocalFestivalToday } from "../../../utils/eventDay.js";
+import {
+  afterMidnightLastSql,
+  compareStartTimesAfterMidnightLast,
+  eventLocalFestivalToday,
+} from "../../../utils/eventDay.js";
 
 // SQLite `ORDER BY` can't strip a leading article inline (#587); the SQL
 // query below is a coarse pre-sort and this comparator re-derives the exact
 // ordering afterward, swapping the name comparison for the article-stripped
 // `sortableName` key. Mirrors SQLite's default NULLS-first-for-ASC handling
 // with an explicit NULLS LAST override (matching `... NULLS LAST` in the SQL).
+//
+// After-midnight sets (start before the threshold) sort AFTER the evening ones
+// (#1537): a bare text compare put a 00:30 set ahead of 21:00. The comparison
+// itself lives in eventDay.js with the threshold.
 function compareStartTimeNullsLast(a, b) {
-  if (a.start_time == null && b.start_time == null) return 0;
-  if (a.start_time == null) return 1;
-  if (b.start_time == null) return -1;
-  return a.start_time < b.start_time ? -1 : a.start_time > b.start_time ? 1 : 0;
+  return compareStartTimesAfterMidnightLast(a.start_time, b.start_time);
 }
 
 // (#743) A multi-day event's sets must sort by the DAY they belong to before
@@ -117,6 +122,7 @@ export async function onRequestGet(context) {
         p.start_time,
         p.end_time,
         p.performance_date,
+        p.is_cancelled,
         v.id   AS venue_id,
         v.name AS venue_name,
         CASE WHEN EXISTS (
@@ -142,7 +148,7 @@ export async function onRequestGet(context) {
       -- p.id is the final, UNIQUE key: bp.name alone still ties when one band
       -- plays two sets in the same slot, and SQLite gives no stable order for
       -- a full tie. Matches details.js and venues/[id].js.
-      ORDER BY COALESCE(p.performance_date, ?) ASC, p.start_time NULLS LAST, bp.name, p.id
+      ORDER BY COALESCE(p.performance_date, ?) ASC, ${afterMidnightLastSql()}, p.start_time NULLS LAST, bp.name, p.id
       `,
     )
       .bind(event.id, event.date, event.date, event.id, event.id, event.date)
@@ -155,15 +161,23 @@ export async function onRequestGet(context) {
     let firstTimers = 0;
     let returningActs = 0;
 
+    // A cancelled set stays in `bands` (the lineup shows it struck through)
+    // but is not a set that was played: it counts toward no stat (#1537).
+    let totalSets = 0;
+
     const bands = rows.map((row) => {
-      if (row.venue_id) {
-        venueIds.add(row.venue_id);
-      }
+      const isCancelled = Boolean(row.is_cancelled);
       const isReturning = row.is_returning === 1;
-      if (isReturning) {
-        returningActs++;
-      } else {
-        firstTimers++;
+      if (!isCancelled) {
+        totalSets++;
+        if (row.venue_id) {
+          venueIds.add(row.venue_id);
+        }
+        if (isReturning) {
+          returningActs++;
+        } else {
+          firstTimers++;
+        }
       }
 
       return {
@@ -182,6 +196,7 @@ export async function onRequestGet(context) {
         venue_id: row.venue_id,
         venue_name: row.venue_name,
         is_returning: isReturning,
+        is_cancelled: isCancelled ? 1 : 0,
       };
     });
 
@@ -189,7 +204,7 @@ export async function onRequestGet(context) {
     bands.sort((a, b) => comparePerformanceDay(a, b) || sortableName(a.name).localeCompare(sortableName(b.name)));
 
     const stats = {
-      total_sets: rows.length, // performance slots; one band playing two sets counts as 2
+      total_sets: totalSets, // sets played (cancelled excluded); one band playing two sets counts as 2
       venue_count: venueIds.size,
       first_timers: firstTimers,
       returning_acts: returningActs,

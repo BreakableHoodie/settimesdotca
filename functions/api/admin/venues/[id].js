@@ -14,6 +14,7 @@ import {
 } from "../../../utils/validation.js";
 import { getClientIP, getUrlId, parseJsonObjectBody } from "../../../utils/request.js";
 import { formatVenueAddress } from "../../../utils/formatPlace.js";
+import { findVenueByName, normalizeVenueName } from "../../../utils/venueName.js";
 
 // PUT - Update venue
 export async function onRequestPut(context) {
@@ -58,7 +59,7 @@ export async function onRequestPut(context) {
     const { name, address, address_line1, address_line2, city, region, postal_code, country, phone, contact_email } =
       body;
 
-    const trimmedName = name ? sanitizeString(name) : "";
+    const trimmedName = name ? normalizeVenueName(sanitizeString(name)) : "";
 
     // Validation
     if (!trimmedName) {
@@ -183,13 +184,7 @@ export async function onRequestPut(context) {
 
     // Check if name is already taken by another venue
     if (trimmedName !== venue.name) {
-      const existingVenue = await DB.prepare(
-        `
-        SELECT id FROM venues WHERE name = ? AND id != ?
-      `,
-      )
-        .bind(trimmedName, venueId)
-        .first();
+      const existingVenue = await findVenueByName(DB, trimmedName, { excludeId: Number(venueId) });
 
       if (existingVenue) {
         return new Response(

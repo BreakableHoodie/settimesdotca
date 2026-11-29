@@ -253,3 +253,25 @@ describe("POST /api/admin/bands/import", () => {
     }
   });
 });
+
+// #1538: the import resolves a venue name the same way findVenueByName does:
+// on the matching key, and the LOWEST id among legacy near-duplicates, so an
+// import and the wizard always attach sets to the same venue.
+describe("bulk import resolves venue names like the wizard (#1538)", () => {
+  it("a spacing variant resolves, and near-duplicates resolve to the lowest id", async () => {
+    const { env, rawDb } = createTestEnv({ role: "editor" });
+    const event = insertEvent(rawDb, { name: "Fest", slug: "fest-1538", date: "2099-06-01", status: "draft" });
+    // Without ORDER BY, SQLite returns these in the UNIQUE(name) index's order.
+    // "Stage  86" (two spaces) sorts before "Stage 86", so name order equals id
+    // order here, and a last-wins map would pick the HIGHER id.
+    const first = rawDb.prepare("INSERT INTO venues (name) VALUES (?)").run("Stage  86").lastInsertRowid;
+    rawDb.prepare("INSERT INTO venues (name) VALUES (?)").run("Stage 86");
+    const res = await importRequest(env, {
+      event_id: event.id,
+      bands: [{ name: "Spaced Out", start_time: "20:00", end_time: "21:00", venue: "stage 86" }],
+    });
+    expect(res.status).toBe(201);
+    const venueId = rawDb.prepare("SELECT venue_id FROM performances WHERE event_id = ?").get(event.id).venue_id;
+    expect(venueId).toBe(Number(first));
+  });
+});

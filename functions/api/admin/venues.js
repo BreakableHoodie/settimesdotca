@@ -11,6 +11,7 @@ import {
 } from "../../utils/validation.js";
 import { getClientIP, parseJsonObjectBody } from "../../utils/request.js";
 import { inkForNewVenueOrNull } from "../../utils/venueInk.js";
+import { findVenueByName, normalizeVenueName } from "../../utils/venueName.js";
 import { formatVenueAddress } from "../../utils/formatPlace.js";
 
 // GET - List all venues
@@ -100,7 +101,7 @@ export async function onRequestPost(context) {
     }
 
     const {
-      name,
+      name: submittedName,
       address,
       address_line1,
       address_line2,
@@ -111,6 +112,9 @@ export async function onRequestPost(context) {
       phone,
       contact_email,
     } = validation.sanitized;
+
+    // Stored and matched in normalised form (#1538): trimmed, single-spaced.
+    const name = normalizeVenueName(submittedName);
 
     const postal_code = rawPostalCode ? normalizePostalCode(rawPostalCode) : rawPostalCode;
 
@@ -129,13 +133,7 @@ export async function onRequestPost(context) {
     const resolvedAddressLine1 = address_line1 || (address ? address.trim() : null);
 
     // Check if venue already exists
-    const existingVenue = await DB.prepare(
-      `
-      SELECT id FROM venues WHERE name = ?
-    `,
-    )
-      .bind(name)
-      .first();
+    const existingVenue = await findVenueByName(DB, name);
 
     if (existingVenue) {
       return new Response(

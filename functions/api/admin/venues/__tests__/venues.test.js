@@ -261,3 +261,53 @@ describe("Admin venues API - Conflicts", () => {
     expect(data.message).toContain("Cannot delete venue");
   });
 });
+
+// #1538: the same venue under a different case or spacing is a duplicate.
+describe("Admin venues API - name matching (#1538)", () => {
+  const post = (env, headers, body) =>
+    venuesHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/venues", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      }),
+      env,
+    });
+
+  it("POST refuses a case or whitespace variant of an existing name with 409", async () => {
+    const { env, headers, rawDb } = createTestEnv({ role: "admin" });
+    insertVenue(rawDb, { name: "The Iron Horse" });
+    for (const variant of ["the iron horse", "  THE  IRON   HORSE "]) {
+      const res = await post(env, headers, { name: variant });
+      expect(res.status).toBe(409);
+    }
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM venues").get().n).toBe(1);
+  });
+
+  it("POST still creates a new venue, stored trimmed and single-spaced, with an ink", async () => {
+    const { env, headers, rawDb } = createTestEnv({ role: "admin" });
+    insertVenue(rawDb, { name: "The Iron Horse" });
+    const res = await post(env, headers, { name: "  Brand   New Room " });
+    expect(res.status).toBe(201);
+    const data = await res.json();
+    expect(data.venue.name).toBe("Brand New Room");
+    expect(STAMP_INKS).toContain(data.venue.ink_color);
+  });
+
+  it("PUT refuses renaming onto a variant of another venue, but allows a case-only rename of itself", async () => {
+    const { env, headers, rawDb } = createTestEnv({ role: "admin" });
+    insertVenue(rawDb, { name: "The Iron Horse" });
+    const other = insertVenue(rawDb, { name: "Stage 86" });
+    const put = (id, name) =>
+      venueIdHandler.onRequestPut({
+        request: new Request(`https://example.test/api/admin/venues/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: JSON.stringify({ name }),
+        }),
+        env,
+      });
+    expect((await put(other.id, "the iron horse")).status).toBe(409);
+    expect((await put(other.id, "STAGE 86")).status).toBe(200);
+  });
+});

@@ -337,3 +337,86 @@ describe("POST /api/admin/events/wizard - error cleanup", () => {
     expect(orphan).toBeUndefined();
   });
 });
+
+// #1538: a venue is the same venue whatever the case or spacing of its name.
+// The wizard must reuse it untouched (editors cannot edit existing venues) and
+// create a new row, trimmed and inked, only for a genuinely new name.
+describe("POST /api/admin/events/wizard - venue name matching (#1538)", () => {
+  const venueCount = () => rawDb.prepare("SELECT COUNT(*) AS n FROM venues").get().n;
+
+  it("reuses existing venues for case and whitespace variants, leaving them unchanged", async () => {
+    const horse = rawDb
+      .prepare("INSERT INTO venues (name, address, ink_color) VALUES (?, ?, ?)")
+      .run("The Iron Horse", "48 King St W", STAMP_INKS[2]).lastInsertRowid;
+    const stage = rawDb
+      .prepare("INSERT INTO venues (name, address, ink_color) VALUES (?, ?, ?)")
+      .run("Stage 86", "86 Erb St W", STAMP_INKS[3]).lastInsertRowid;
+    const payload = {
+      event: { name: "Test Fest", date: futureDate(), slug: "test-fest" },
+      venues: [
+        { name: "the iron horse", address: "somewhere else" },
+        { name: "  Stage   86 ", address: "elsewhere" },
+      ],
+      bands: [
+        { name: "Band One", venueIndex: 0, startTime: "20:00", endTime: "21:00" },
+        { name: "Band Two", venueIndex: 1, startTime: "20:00", endTime: "21:00" },
+      ],
+    };
+    const res = await wizardHandler.onRequestPost({ request: makeRequest(payload), env });
+    expect(res.status).toBe(201);
+    const data = await res.json();
+
+    expect(venueCount()).toBe(2);
+    const perfs = rawDb
+      .prepare("SELECT venue_id FROM performances WHERE event_id = ? ORDER BY id")
+      .all(data.event.id)
+      .map((p) => p.venue_id);
+    expect(perfs).toEqual([Number(horse), Number(stage)]);
+    expect(rawDb.prepare("SELECT name, address, ink_color FROM venues WHERE id = ?").get(horse)).toEqual({
+      name: "The Iron Horse",
+      address: "48 King St W",
+      ink_color: STAMP_INKS[2],
+    });
+  });
+
+  it("two variants of one new name in the same request create a single venue", async () => {
+    const payload = {
+      event: { name: "Test Fest", date: futureDate(), slug: "test-fest" },
+      venues: [{ name: "Brand New Room" }, { name: "brand  new room" }],
+      bands: [{ name: "Band One", venueIndex: 1, startTime: "20:00", endTime: "21:00" }],
+    };
+    const res = await wizardHandler.onRequestPost({ request: makeRequest(payload), env });
+    expect(res.status).toBe(201);
+    expect(venueCount()).toBe(1);
+  });
+
+  it("refuses overlapping sets entered under two spellings of one venue, before writing anything", async () => {
+    const payload = {
+      event: { name: "Test Fest", date: futureDate(), slug: "test-fest" },
+      venues: [{ name: "Brand New Room" }, { name: "brand  new room" }],
+      bands: [
+        { name: "Band One", venueIndex: 0, startTime: "20:00", endTime: "21:00" },
+        { name: "Band Two", venueIndex: 1, startTime: "20:30", endTime: "21:30" },
+      ],
+    };
+    const res = await wizardHandler.onRequestPost({ request: makeRequest(payload), env });
+    expect(res.status).toBe(409);
+    expect(venueCount()).toBe(0);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM events").get().n).toBe(0);
+  });
+
+  it("still creates a genuinely new venue, with an ink and a trimmed, single-spaced name", async () => {
+    rawDb.prepare("INSERT INTO venues (name) VALUES (?)").run("The Iron Horse");
+    const payload = {
+      event: { name: "Test Fest", date: futureDate(), slug: "test-fest" },
+      venues: [{ name: "  Brand   New Room  ", address: "1 New St" }],
+      bands: [{ name: "Band One", venueIndex: 0, startTime: "20:00", endTime: "21:00" }],
+    };
+    const res = await wizardHandler.onRequestPost({ request: makeRequest(payload), env });
+    expect(res.status).toBe(201);
+    expect(venueCount()).toBe(2);
+    const created = rawDb.prepare("SELECT name, ink_color FROM venues WHERE id = 2").get();
+    expect(created.name).toBe("Brand New Room");
+    expect(STAMP_INKS).toContain(created.ink_color);
+  });
+});

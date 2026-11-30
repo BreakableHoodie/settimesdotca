@@ -94,6 +94,8 @@ export default function SignupPage() {
         setActivationInfo({
           message: result.message || 'Check your email to activate your account.',
           activationUrl: result.activationUrl || null,
+          // An explicit false only: older responses without the field keep the default heading.
+          emailSent: result.email?.delivered !== false,
         })
         setResendStatus({ loading: false, message: '' })
         return
@@ -112,6 +114,9 @@ export default function SignupPage() {
     try {
       const response = await authApi.resendActivation(formData.email)
       setResendStatus({ loading: false, message: response.message || 'Activation email sent.' })
+      // Resend answers the same whether it sent or hit the per-address cap, so
+      // after it the heading makes no delivery claim either way.
+      setActivationInfo(info => (info ? { ...info, emailSent: null } : info))
     } catch (err) {
       setResendStatus({
         loading: false,
@@ -128,7 +133,13 @@ export default function SignupPage() {
 
         {activationInfo ? (
           <div className="bg-white/10 border border-white/20 rounded-lg p-4">
-            <h2 className="text-lg font-semibold text-white mb-2">Check your email</h2>
+            <h2 className="text-lg font-semibold text-white mb-2">
+              {activationInfo.emailSent === null
+                ? 'Activation email requested'
+                : activationInfo.emailSent
+                  ? 'Check your email'
+                  : 'Activation email not sent'}
+            </h2>
             <p className="text-gray-300 text-sm mb-4">{activationInfo.message}</p>
             {safeExternalHref(activationInfo.activationUrl) !== '#' && (
               <div className="mb-4 text-sm text-gray-300 break-all">

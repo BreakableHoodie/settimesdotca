@@ -87,8 +87,13 @@ test("an invited user can complete signup", async ({ page, browser }) => {
       createAccount.click(),
     ]);
     expect(response.status(), await response.text()).toBe(201);
-    expect((await response.json()).requiresActivation).toBe(true);
-    await expect(signup.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    const body = await response.json();
+    expect(body.requiresActivation).toBe(true);
+    // Every environment this spec runs in (CI, previews) configures no email
+    // provider, so the send fails and the page must say so, not "Check your
+    // email" (#1540).
+    expect(body.email?.delivered, "no email provider is configured here").toBe(false);
+    await expect(signup.getByRole("heading", { name: "Activation email not sent" })).toBeVisible();
   } finally {
     await invitee.close();
   }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { eventsApi } from '../utils/adminApi'
 import { formatTimeRange } from '../utils/timeFormat'
 
-const STEPS = ['basics', 'venues', 'bands', 'publish']
+const STEPS = ['basics', 'venues', 'bands', 'review']
 const DEFAULT_EVENT_DATA = {
   name: '',
   date: '',
@@ -89,7 +89,7 @@ function BasicsStep({ eventData, onChange }) {
           placeholder="vol-6"
           required
         />
-        <p className="text-gray-400 text-xs mt-1">This will be used in the URL: /events/{eventData.slug}</p>
+        <p className="text-gray-400 text-xs mt-1">This will be used in the URL: /event/{eventData.slug}</p>
       </div>
 
       <div>
@@ -325,7 +325,7 @@ function BandsStep({ eventData, onChange }) {
 function PublishStep({ eventData }) {
   return (
     <div className="space-y-4">
-      <h3 className="text-xl font-bold text-white mb-4">Review & Publish</h3>
+      <h3 className="text-xl font-bold text-white mb-4">Review & create draft</h3>
 
       <div className="bg-bg-navy rounded p-4 space-y-3">
         <div>
@@ -340,7 +340,7 @@ function PublishStep({ eventData }) {
 
         <div>
           <span className="text-gray-400 text-sm">URL:</span>
-          <div className="text-white">/events/{eventData.slug}</div>
+          <div className="text-white">/event/{eventData.slug}</div>
         </div>
 
         <div>
@@ -356,7 +356,8 @@ function PublishStep({ eventData }) {
 
       <div className="bg-green-900/30 border border-green-600 rounded p-4">
         <p className="text-green-200 text-sm">
-          <strong>Ready to publish!</strong> Your event will be visible to the public once published.
+          <strong>Ready to create.</strong> Creating the event saves it as a <strong>draft</strong>: fans won&apos;t see
+          it until you publish it from the Events tab.
         </p>
       </div>
     </div>
@@ -380,7 +381,7 @@ export default function EventWizard({ onComplete, onCancel, initialEventData, in
     basics: <BasicsStep eventData={eventData} onChange={setEventData} />,
     venues: <VenuesStep eventData={eventData} onChange={setEventData} />,
     bands: <BandsStep eventData={eventData} onChange={setEventData} />,
-    publish: <PublishStep eventData={eventData} />,
+    review: <PublishStep eventData={eventData} />,
   }
 
   const handleNext = () => {
@@ -507,7 +508,7 @@ export default function EventWizard({ onComplete, onCancel, initialEventData, in
             disabled={loading}
             className="min-h-[44px] px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50"
           >
-            {loading ? 'Publishing...' : 'Publish Event'}
+            {loading ? 'Creating draft...' : 'Create draft'}
           </button>
         )}
       </div>

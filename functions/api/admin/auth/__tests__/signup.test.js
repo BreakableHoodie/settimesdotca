@@ -338,6 +338,13 @@ describe("admin signup", () => {
     const payload = await response.json();
     // email field must be a safe boolean-only shape
     expect(payload.email).toEqual({ delivered: expect.any(Boolean) });
+    // No provider is configured under test, so nothing was sent: the message
+    // must not tell the invitee to check their email (#1540), and must point
+    // at the two ways forward.
+    expect(payload.email.delivered).toBe(false);
+    expect(payload.message).not.toMatch(/check your email/i);
+    expect(payload.message).toMatch(/couldn't send/);
+    expect(payload.message).toMatch(/admin/);
     // must not contain provider internals
     const emailKeys = Object.keys(payload.email);
     expect(emailKeys).toEqual(["delivered"]);

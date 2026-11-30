@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { eventsApi } from '../utils/adminApi'
 import { formatTimeRange } from '../utils/timeFormat'
 
-const STEPS = ['basics', 'venues', 'bands', 'publish']
+const STEPS = ['basics', 'venues', 'bands', 'review']
 const DEFAULT_EVENT_DATA = {
   name: '',
   date: '',
@@ -325,7 +325,7 @@ function BandsStep({ eventData, onChange }) {
 function PublishStep({ eventData }) {
   return (
     <div className="space-y-4">
-      <h3 className="text-xl font-bold text-white mb-4">Review & Publish</h3>
+      <h3 className="text-xl font-bold text-white mb-4">Review & create draft</h3>
 
       <div className="bg-bg-navy rounded p-4 space-y-3">
         <div>
@@ -356,8 +356,8 @@ function PublishStep({ eventData }) {
 
       <div className="bg-green-900/30 border border-green-600 rounded p-4">
         <p className="text-green-200 text-sm">
-          <strong>Ready to create.</strong> The event is saved as a <strong>draft</strong>: fans can&apos;t see it until
-          you publish it from the Events tab.
+          <strong>Ready to create.</strong> Creating the event saves it as a <strong>draft</strong>: fans won&apos;t see
+          it until you publish it from the Events tab.
         </p>
       </div>
     </div>
@@ -381,7 +381,7 @@ export default function EventWizard({ onComplete, onCancel, initialEventData, in
     basics: <BasicsStep eventData={eventData} onChange={setEventData} />,
     venues: <VenuesStep eventData={eventData} onChange={setEventData} />,
     bands: <BandsStep eventData={eventData} onChange={setEventData} />,
-    publish: <PublishStep eventData={eventData} />,
+    review: <PublishStep eventData={eventData} />,
   }
 
   const handleNext = () => {

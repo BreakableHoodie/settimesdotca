@@ -40,6 +40,21 @@ describe('SignupPage activation notice (#1540)', () => {
     expect(screen.queryByRole('heading', { name: 'Check your email' })).not.toBeInTheDocument()
   })
 
+  it('after a Resend the heading makes no delivery claim either way', async () => {
+    authApi.signup.mockResolvedValue({
+      requiresActivation: true,
+      message: "Account created, but we couldn't send your activation email.",
+      email: { delivered: false },
+    })
+    authApi.resendActivation.mockResolvedValue({ message: 'If the account needs activation, a link is on its way.' })
+    renderPage()
+    fillAndSubmit()
+    await screen.findByRole('heading', { name: 'Activation email not sent' })
+    fireEvent.click(screen.getByRole('button', { name: /resend/i }))
+    expect(await screen.findByRole('heading', { name: 'Activation email requested' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Activation email not sent' })).not.toBeInTheDocument()
+  })
+
   it('keeps "Check your email" when the email went out', async () => {
     authApi.signup.mockResolvedValue({ requiresActivation: true, message: 'ok', email: { delivered: true } })
     renderPage()

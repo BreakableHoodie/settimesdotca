@@ -69,8 +69,8 @@ test.describe("Event Wizard", () => {
     await expect(dialog.getByText("The Test Subjects")).toBeVisible();
     await dialog.getByRole("button", { name: "Next" }).click();
 
-    // Step 4: Review & Publish
-    await expect(dialog.getByRole("heading", { name: "Review & Publish" })).toBeVisible();
+    // Step 4: Review & create draft
+    await expect(dialog.getByRole("heading", { name: "Review & create draft" })).toBeVisible();
     await expect(dialog.getByText(eventName)).toBeVisible();
     await expect(dialog.getByText("1 venue(s)")).toBeVisible();
     await expect(dialog.getByText("1 band(s)")).toBeVisible();

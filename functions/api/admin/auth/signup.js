@@ -382,12 +382,18 @@ export async function onRequestPost(context) {
       console.warn("[Signup] Email not configured; activation email was not sent.");
     }
 
+    // Never tell an invitee to check their email when nothing was sent (#1540):
+    // with no provider, or a failed send, they would wait for nothing. The link
+    // itself is never returned here; activation must still prove the address.
+    const delivered = !!emailResult?.delivered;
     return new Response(
       JSON.stringify({
         success: true,
-        message: "Account created. Please check your email to activate your account.",
+        message: delivered
+          ? "Account created. Please check your email to activate your account."
+          : "Account created, but we couldn't send your activation email. Try Resend below, or ask an admin to activate your account.",
         requiresActivation: true,
-        email: { delivered: !!emailResult?.delivered },
+        email: { delivered },
       }),
       {
         status: 201,

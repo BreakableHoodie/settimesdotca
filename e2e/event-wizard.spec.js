@@ -74,7 +74,7 @@ test.describe("Event Wizard", () => {
     await expect(dialog.getByText(eventName)).toBeVisible();
     await expect(dialog.getByText("1 venue(s)")).toBeVisible();
     await expect(dialog.getByText("1 band(s)")).toBeVisible();
-    await dialog.getByRole("button", { name: "Publish Event" }).click();
+    await dialog.getByRole("button", { name: "Create draft" }).click();
 
     // Wizard closes and global success toast appears
     await expect(dialog).not.toBeVisible({ timeout: 10000 });
@@ -135,7 +135,7 @@ test.describe("Event Wizard", () => {
     // the slug-conflict response can be slow, causing a first-attempt flake.
     await Promise.all([
       page.waitForResponse((resp) => resp.url().includes("/api/admin/events") && !resp.ok()),
-      dialog.getByRole("button", { name: "Publish Event" }).click(),
+      dialog.getByRole("button", { name: "Create draft" }).click(),
     ]);
 
     // Error renders inside the dialog (not the global toast)

@@ -87,8 +87,12 @@ test("an invited user can complete signup", async ({ page, browser }) => {
       createAccount.click(),
     ]);
     expect(response.status(), await response.text()).toBe(201);
-    expect((await response.json()).requiresActivation).toBe(true);
-    await expect(signup.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    const body = await response.json();
+    expect(body.requiresActivation).toBe(true);
+    // CI and previews configure no email provider, so delivery fails there and
+    // the page must say so (#1540); with a provider it says "Check your email".
+    const heading = body.email?.delivered === false ? "Activation email not sent" : "Check your email";
+    await expect(signup.getByRole("heading", { name: heading })).toBeVisible();
   } finally {
     await invitee.close();
   }

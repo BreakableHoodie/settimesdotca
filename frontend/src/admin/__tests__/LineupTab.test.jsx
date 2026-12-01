@@ -540,6 +540,19 @@ describe('LineupTab — editing a performance: form conflicts, the 409 merge, an
     expect(within(form).getByTestId('form-conflicts')).toHaveTextContent('overlaps:Warm Act;conflicts:')
   })
 
+  it('editing a cancelled set reports no clash with the act now in its slot', async () => {
+    const bands = [
+      makeBand({ id: 2, name: 'Replacement', venue_id: 1, start_time: '20:00', end_time: '21:00' }),
+      makeBand({ id: 1, name: 'Pulled Act', venue_id: 1, start_time: '20:00', end_time: null, is_cancelled: 1 }),
+    ]
+    await renderLineup({ bands })
+    const table = screen.getByRole('table')
+
+    fireEvent.click(within(rowFor(table, 'Pulled Act')).getByRole('button', { name: 'Edit' }))
+    const form = await screen.findByTestId('band-form')
+    expect(within(form).getByTestId('form-conflicts')).toHaveTextContent('overlaps:;conflicts:')
+  })
+
   it('merges a server-reported 409 conflict into the client-side one instead of replacing it', async () => {
     const bands = [
       makeBand({ id: 2, name: 'Warm Act', venue_id: 1, start_time: '20:00', end_time: '22:00' }),
@@ -592,6 +605,29 @@ describe('LineupTab — editing a performance: form conflicts, the 409 merge, an
 
     await waitFor(() =>
       expect(showToast).toHaveBeenCalledWith('Scheduling issue: Twin Booking (exact conflict: 20:00-21:00)', 'error')
+    )
+  })
+
+  it('names a clashing set with no end time by its start (#1550)', async () => {
+    const bands = [makeBand({ id: 1, name: 'Headliner', venue_id: 1, start_time: '20:00', end_time: '21:00' })]
+    await renderLineup({ bands })
+    const table = screen.getByRole('table')
+
+    fireEvent.click(within(rowFor(table, 'Headliner')).getByRole('button', { name: 'Edit' }))
+    const form = await screen.findByTestId('band-form')
+
+    const conflictError = Object.assign(new Error('Scheduling conflict'), {
+      status: 409,
+      details: {
+        conflicts: [{ type: 'overlap', name: 'Open Act', startTime: '20:30', endTime: null }],
+      },
+    })
+    bandsApi.update.mockRejectedValueOnce(conflictError)
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Submit performance' }))
+
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith('Scheduling issue: Open Act (overlap: 20:30, no end time)', 'error')
     )
   })
 

@@ -430,6 +430,21 @@ describe("POST /api/admin/events/wizard - venue name matching (#1538)", () => {
     expect(rawDb.prepare("SELECT COUNT(*) AS n FROM events").get().n).toBe(0);
   });
 
+  it("refuses a set with no end time that overlaps another set's hour, writing nothing (#1550)", async () => {
+    const payload = {
+      event: { name: "Test Fest", date: futureDate(), slug: "test-fest" },
+      venues: [{ name: "Brand New Room" }],
+      bands: [
+        { name: "Band One", venueIndex: 0, startTime: "20:00", endTime: "21:00" },
+        { name: "Band Two", venueIndex: 0, startTime: "20:30" },
+      ],
+    };
+    const res = await wizardHandler.onRequestPost({ request: makeRequest(payload), env });
+    expect(res.status).toBe(409);
+    expect(venueCount()).toBe(0);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM events").get().n).toBe(0);
+  });
+
   it("still creates a genuinely new venue, with an ink and a trimmed, single-spaced name", async () => {
     rawDb.prepare("INSERT INTO venues (name) VALUES (?)").run("The Iron Horse");
     const payload = {

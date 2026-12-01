@@ -1241,8 +1241,8 @@ export const MUTATIONS = [
     file: "functions/utils/timeConflicts.js",
     // Survived every test until the pair was also asserted in [active,
     // cancelled] order -- the a-side guard masked it (CodeRabbit).
-    find: "if (b.is_cancelled || b.venue_id == null || !b.start_time || !b.end_time || a.venue_id !== b.venue_id) continue;",
-    replace: "if (b.venue_id == null || !b.start_time || !b.end_time || a.venue_id !== b.venue_id) continue;",
+    find: "if (b.is_cancelled || b.venue_id == null || !b.start_time || a.venue_id !== b.venue_id) continue;",
+    replace: "if (b.venue_id == null || !b.start_time || a.venue_id !== b.venue_id) continue;",
     tests: ["functions/utils/__tests__/timeConflicts.test.js"],
   },
   {
@@ -1250,9 +1250,47 @@ export const MUTATIONS = [
     invariant:
       "CLAUDE.md 'Multi-row schedule saves check the FINAL state (#1161)' — cancelled rows never conflict on either side of a draft schedule check",
     file: "functions/utils/timeConflicts.js",
-    find: "if (a.is_cancelled || a.venue_id == null || !a.start_time || !a.end_time) continue;",
-    replace: "if (a.venue_id == null || !a.start_time || !a.end_time) continue;",
+    find: "if (a.is_cancelled || a.venue_id == null || !a.start_time) continue;",
+    replace: "if (a.venue_id == null || !a.start_time) continue;",
     tests: ["functions/utils/__tests__/timeConflicts.test.js"],
+  },
+  {
+    id: "open-ended-set-counts-as-one-hour-server",
+    invariant:
+      "CLAUDE.md 'Multi-row schedule saves check the FINAL state (#1161)' — a set with a start and no end occupies its first hour in every server conflict check (#1550)",
+    file: "functions/utils/timeConflicts.js",
+    find: "const endMinutes = end ? toMinutes(end) : startMinutes + IMPLIED_SET_MINUTES;",
+    replace: "const endMinutes = end ? toMinutes(end) : startMinutes;",
+    tests: ["functions/utils/__tests__/timeConflicts.test.js"],
+  },
+  {
+    id: "open-ended-set-counts-as-one-hour-client",
+    invariant:
+      "CLAUDE.md 'Multi-row schedule saves check the FINAL state (#1161)' — the admin client counts a set with a start and no end as one hour, like the server (#1550)",
+    file: "src/admin/utils/timeUtils.js",
+    find: "const endMinutes = endTime ? parseTimeToMinutes(endTime) : startMinutes + DEFAULT_SET_DURATION_MS / 60000",
+    replace: "const endMinutes = endTime ? parseTimeToMinutes(endTime) : startMinutes",
+    tests: ["src/admin/utils/__tests__/timeUtils.test.js"],
+    stack: "frontend",
+  },
+  {
+    id: "conflict-intervals-on-festival-night-axis-server",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' — conflict detection places a pre-06:00 start after midnight, so 05:30 and 06:15 on one festival night never meet and 23:30-00:30 meets 00:00-01:00 (#1553)",
+    file: "functions/utils/timeConflicts.js",
+    find: "const festivalStart = startMinutes < AFTER_MIDNIGHT_THRESHOLD_HOUR * 60 ? startMinutes + 24 * 60 : startMinutes;",
+    replace: "const festivalStart = startMinutes;",
+    tests: ["functions/utils/__tests__/timeConflicts.test.js"],
+  },
+  {
+    id: "conflict-intervals-on-festival-night-axis-client",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' — the admin client places a pre-06:00 start after midnight for conflict detection, like the server (#1553)",
+    file: "src/admin/utils/timeUtils.js",
+    find: "startMinutes < AFTER_MIDNIGHT_THRESHOLD_MINUTES ? startMinutes + MINUTES_PER_DAY : startMinutes",
+    replace: "startMinutes",
+    tests: ["src/admin/utils/__tests__/timeUtils.test.js"],
+    stack: "frontend",
   },
   {
     id: "schedule-save-archive-race",

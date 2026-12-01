@@ -1,5 +1,7 @@
 // Shared time-conflict utilities for scheduling operations.
-// Handles sets that cross midnight by building mirrored intervals.
+// Sets are compared on the festival-night axis (see buildIntervals).
+
+import { AFTER_MIDNIGHT_THRESHOLD_HOUR } from "./eventDay.js";
 
 export function toMinutes(time) {
   const [hours, minutes] = time.split(":").map(Number);
@@ -23,14 +25,37 @@ export function normalizeEndMinutes(startMinutes, endMinutes) {
   return endMinutes < startMinutes ? endMinutes + 24 * 60 : endMinutes;
 }
 
+// A set with a start and no end occupies this many minutes for conflict
+// detection ONLY. It matches the fan surfaces' one-hour default (CLAUDE.md
+// "Calendar surfaces never invent times"). It is never stored: the row's
+// end_time stays NULL.
+export const IMPLIED_SET_MINUTES = 60;
+
+// "20:30-21:00", or "20:30, no end time" for an open-ended set.
+export function formatSetRange(start, end) {
+  return end ? `${start}-${end}` : `${start}, no end time`;
+}
+
+const sameEnd = (a, b) => (a || null) === (b || null);
+
+/**
+ * A set's interval in festival-night minutes. A start before 06:00 belongs to
+ * the previous evening (CLAUDE.md 'After-midnight band sorting'), so it counts
+ * from 24:00: on one festival night, 05:30 is the next morning and 06:15 is the
+ * same day, and they never meet. The duration is kept, so 23:30-00:30 is
+ * [1410, 1470] and still meets 00:00-01:00 at [1440, 1500].
+ *
+ * This replaced a raw-clock interval plus a +24h mirror, which made a set just
+ * before 06:00 collide with an early-morning set from the other end of the
+ * same festival day (#1553). One interval, returned in an array so callers
+ * keep comparing with `.some`.
+ */
 export function buildIntervals(start, end) {
   const startMinutes = toMinutes(start);
-  const endMinutes = toMinutes(end);
-  const normalizedEnd = normalizeEndMinutes(startMinutes, endMinutes);
-  return [
-    [startMinutes, normalizedEnd],
-    [startMinutes + 24 * 60, normalizedEnd + 24 * 60],
-  ];
+  const endMinutes = end ? toMinutes(end) : startMinutes + IMPLIED_SET_MINUTES;
+  const duration = normalizeEndMinutes(startMinutes, endMinutes) - startMinutes;
+  const festivalStart = startMinutes < AFTER_MIDNIGHT_THRESHOLD_HOUR * 60 ? startMinutes + 24 * 60 : startMinutes;
+  return [[festivalStart, festivalStart + duration]];
 }
 
 export function intervalsOverlap(a, b) {
@@ -48,13 +73,13 @@ export function detectDraftConflicts(rows, { eventDate, changedIds }) {
 
   for (let i = 0; i < rows.length; i += 1) {
     const a = rows[i];
-    if (a.is_cancelled || a.venue_id == null || !a.start_time || !a.end_time) continue;
+    if (a.is_cancelled || a.venue_id == null || !a.start_time) continue;
     const aDay = festivalDayOf(a);
     const aIntervals = buildIntervals(a.start_time, a.end_time);
 
     for (let j = i + 1; j < rows.length; j += 1) {
       const b = rows[j];
-      if (b.is_cancelled || b.venue_id == null || !b.start_time || !b.end_time || a.venue_id !== b.venue_id) continue;
+      if (b.is_cancelled || b.venue_id == null || !b.start_time || a.venue_id !== b.venue_id) continue;
       if (!changed.has(a.id) && !changed.has(b.id)) continue;
       const bDay = festivalDayOf(b);
       if (aDay && bDay && aDay !== bDay) continue;
@@ -77,6 +102,7 @@ export function detectDraftConflicts(rows, { eventDate, changedIds }) {
 // Shifts start_time while preserving set duration. Handles midnight crossing.
 export function computeNewEndTime(oldStart, oldEnd, newStart) {
   const fromMins = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  if (!oldEnd) return null;
   let dur = toMinutes(oldEnd) - toMinutes(oldStart);
   if (dur < 0) dur += 24 * 60;
   return fromMins((toMinutes(newStart) + dur) % (24 * 60));
@@ -92,7 +118,7 @@ export function computeNewEndTime(oldStart, oldEnd, newStart) {
  * @param {number} opts.eventId
  * @param {number} opts.venueId
  * @param {string} opts.startTime - "HH:MM"
- * @param {string} opts.endTime - "HH:MM"
+ * @param {string|null} [opts.endTime] - "HH:MM"; null/empty = open-ended, counted as one hour
  * @param {number|null} [opts.excludePerformanceId] - performance to ignore (the set being updated)
  * @param {string|null} [opts.performanceDate] - candidate festival day ("YYYY-MM-DD")
  * @param {string|null} [opts.eventDate] - event date fallback for NULL performance_date
@@ -128,7 +154,7 @@ export async function checkConflicts(
   const conflicts = [];
 
   for (const perf of existingPerformances) {
-    if (perf.is_cancelled || !perf.start_time || !perf.end_time) continue;
+    if (perf.is_cancelled || !perf.start_time) continue;
     const otherDay = perf.performance_date || eventDate;
     if (candidateDay && otherDay && candidateDay !== otherDay) continue;
     const perfIntervals = buildIntervals(perf.start_time, perf.end_time);
@@ -139,7 +165,7 @@ export async function checkConflicts(
         name: perf.name,
         startTime: perf.start_time,
         endTime: perf.end_time,
-        type: perf.start_time === startTime && perf.end_time === endTime ? "conflict" : "overlap",
+        type: perf.start_time === startTime && sameEnd(perf.end_time, endTime) ? "conflict" : "overlap",
       });
     }
   }
@@ -263,23 +289,23 @@ export async function detectBulkConflicts(env, { action, bandIds, params }) {
 
     // Check each batch member against existing performances at the target venue.
     for (const band of bandResults) {
-      if (band.is_cancelled || !band.start_time || !band.end_time) continue;
+      if (band.is_cancelled || !band.start_time) continue;
       const bandIntervals = buildIntervals(band.start_time, band.end_time);
       const bandDay = festivalDayOf(band);
       const existing = venuePerformancesByEvent.get(band.event_id) || [];
       for (const other of existing) {
-        if (other.is_cancelled || !other.start_time || !other.end_time) continue;
+        if (other.is_cancelled || !other.start_time) continue;
         const otherDay = festivalDayOf(other);
         if (bandDay && otherDay && bandDay !== otherDay) continue;
         const otherIntervals = buildIntervals(other.start_time, other.end_time);
         if (bandIntervals.some((a) => otherIntervals.some((b) => intervalsOverlap(a, b)))) {
-          const isExact = other.start_time === band.start_time && other.end_time === band.end_time;
+          const isExact = other.start_time === band.start_time && sameEnd(other.end_time, band.end_time);
           conflicts.push({
             band_id: band.id,
             type: isExact ? "conflict" : "overlap",
             message: isExact
-              ? `"${band.name}" has the exact same time as "${other.name}" at the new venue (${other.start_time}-${other.end_time})`
-              : `"${band.name}" overlaps with "${other.name}" at new venue (${other.start_time}-${other.end_time})`,
+              ? `"${band.name}" has the exact same time as "${other.name}" at the new venue (${formatSetRange(other.start_time, other.end_time)})`
+              : `"${band.name}" overlaps with "${other.name}" at new venue (${formatSetRange(other.start_time, other.end_time)})`,
             severity: "error",
           });
         }
@@ -292,13 +318,13 @@ export async function detectBulkConflicts(env, { action, bandIds, params }) {
     // duplicates.
     for (let i = 0; i < bandResults.length; i++) {
       const bandA = bandResults[i];
-      if (bandA.is_cancelled || !bandA.start_time || !bandA.end_time) continue;
+      if (bandA.is_cancelled || !bandA.start_time) continue;
       const intervalsA = buildIntervals(bandA.start_time, bandA.end_time);
       const dayA = festivalDayOf(bandA);
 
       for (let j = i + 1; j < bandResults.length; j++) {
         const bandB = bandResults[j];
-        if (bandB.is_cancelled || !bandB.start_time || !bandB.end_time) continue;
+        if (bandB.is_cancelled || !bandB.start_time) continue;
         if (bandA.event_id !== bandB.event_id) continue;
         const dayB = festivalDayOf(bandB);
         if (dayA && dayB && dayA !== dayB) continue;
@@ -306,7 +332,7 @@ export async function detectBulkConflicts(env, { action, bandIds, params }) {
         const intervalsB = buildIntervals(bandB.start_time, bandB.end_time);
         if (!intervalsA.some((a) => intervalsB.some((b) => intervalsOverlap(a, b)))) continue;
 
-        const isExact = bandA.start_time === bandB.start_time && bandA.end_time === bandB.end_time;
+        const isExact = bandA.start_time === bandB.start_time && sameEnd(bandA.end_time, bandB.end_time);
         conflicts.push({
           band_id: bandA.id,
           type: isExact ? "conflict" : "overlap",
@@ -326,7 +352,7 @@ export async function detectBulkConflicts(env, { action, bandIds, params }) {
     const changeTimeCache = new Map();
 
     for (const band of bandResults) {
-      if (band.is_cancelled || !band.start_time || !band.end_time || !band.venue_id) continue;
+      if (band.is_cancelled || !band.start_time || !band.venue_id) continue;
 
       const newEndTime = computeNewEndTime(band.start_time, band.end_time, start_time);
       const cacheKey = changeTimeVenueKey(band.venue_id, band.event_id);
@@ -356,18 +382,18 @@ export async function detectBulkConflicts(env, { action, bandIds, params }) {
       const bandDay = festivalDayOf(band);
 
       for (const other of existing) {
-        if (other.is_cancelled || !other.start_time || !other.end_time) continue;
+        if (other.is_cancelled || !other.start_time) continue;
         const otherDay = festivalDayOf(other);
         if (bandDay && otherDay && bandDay !== otherDay) continue;
         const otherIntervals = buildIntervals(other.start_time, other.end_time);
         if (bandIntervals.some((a) => otherIntervals.some((b) => intervalsOverlap(a, b)))) {
-          const isExact = other.start_time === start_time && other.end_time === newEndTime;
+          const isExact = other.start_time === start_time && sameEnd(other.end_time, newEndTime);
           conflicts.push({
             band_id: band.id,
             type: isExact ? "conflict" : "overlap",
             message: isExact
-              ? `"${band.name}" has the exact same time as "${other.name}" at venue (${other.start_time}-${other.end_time})`
-              : `"${band.name}" overlaps with "${other.name}" at venue (${other.start_time}-${other.end_time})`,
+              ? `"${band.name}" has the exact same time as "${other.name}" at venue (${formatSetRange(other.start_time, other.end_time)})`
+              : `"${band.name}" overlaps with "${other.name}" at venue (${formatSetRange(other.start_time, other.end_time)})`,
             severity: "error",
           });
         }
@@ -379,12 +405,12 @@ export async function detectBulkConflicts(env, { action, bandIds, params }) {
     // minimum. One entry per pair to avoid duplicates.
     for (let i = 0; i < bandResults.length; i++) {
       const bandA = bandResults[i];
-      if (bandA.is_cancelled || !bandA.start_time || !bandA.end_time || !bandA.venue_id) continue;
+      if (bandA.is_cancelled || !bandA.start_time || !bandA.venue_id) continue;
       const dayA = festivalDayOf(bandA);
 
       for (let j = i + 1; j < bandResults.length; j++) {
         const bandB = bandResults[j];
-        if (bandB.is_cancelled || !bandB.start_time || !bandB.end_time || !bandB.venue_id) continue;
+        if (bandB.is_cancelled || !bandB.start_time || !bandB.venue_id) continue;
         if (bandA.venue_id !== bandB.venue_id || bandA.event_id !== bandB.event_id) continue;
         const dayB = festivalDayOf(bandB);
         if (dayA && dayB && dayA !== dayB) continue;

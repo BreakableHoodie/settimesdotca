@@ -69,6 +69,22 @@ describe("PUT /api/admin/events/:id/schedule", () => {
     expect((await res.json()).updated).toBe(2);
   });
 
+  it("rejects moving an open-ended set onto an occupied hour (#1550)", async () => {
+    const { env, rawDb, event, venue, first } = setup();
+    const open = insertBand(rawDb, {
+      name: "Open",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "18:00",
+      end_time: null,
+    });
+    const before = stored(rawDb, open.id);
+    const res = await call(env, event.id, [{ id: open.id, startTime: "20:30", endTime: null, venueId: venue.id }]);
+    expect(res.status).toBe(409);
+    expect(stored(rawDb, open.id)).toEqual(before);
+    expect(stored(rawDb, first.id).start_time).toBe("20:00");
+  });
+
   it("rejects a final overlap without changing any row or writing an audit", async () => {
     const { env, rawDb, event, venue, first, second } = setup();
     const before = [stored(rawDb, first.id), stored(rawDb, second.id)];

@@ -271,6 +271,51 @@ describe('detectConflicts — festival-day scoping (#538)', () => {
   })
 })
 
+// A set with a start and no end occupies one hour for conflict detection (#1550).
+describe('detectConflicts — open-ended sets', () => {
+  it('flags an open-ended candidate placed inside an occupied hour', () => {
+    const candidate = band(1, '20:30', '')
+    const result = detectConflicts(candidate, [candidate, band(2, '20:00', '21:00')])
+    expect(result.overlaps).toEqual(['Band 2'])
+  })
+
+  it('flags a candidate against an open-ended stored set', () => {
+    const candidate = band(1, '20:30', '21:30')
+    const result = detectConflicts(candidate, [candidate, band(2, '20:00', null)])
+    expect(result.overlaps).toEqual(['Band 2'])
+  })
+
+  it('treats two identical open-ended slots as an exact conflict', () => {
+    const candidate = band(1, '20:00', '')
+    const result = detectConflicts(candidate, [candidate, band(2, '20:00', null)])
+    expect(result.conflicts).toEqual(['Band 2'])
+  })
+
+  it('05:30 and 06:15 on one festival night never meet, open-ended or not (#1553)', () => {
+    const open = band(1, '05:30', '')
+    expect(noIssues(detectConflicts(open, [open, band(2, '06:15', '07:00')]))).toBe(true)
+    const bounded = band(1, '05:30', '06:30')
+    expect(noIssues(detectConflicts(bounded, [bounded, band(2, '06:00', '07:00')]))).toBe(true)
+  })
+
+  it('sets either side of midnight still meet (#1553)', () => {
+    const late = band(1, '23:30', '00:30')
+    expect(detectConflicts(late, [late, band(2, '00:00', '01:00')]).overlaps).toEqual(['Band 2'])
+    const open = band(1, '23:30', '')
+    expect(detectConflicts(open, [open, band(2, '00:15', '01:00')]).overlaps).toEqual(['Band 2'])
+  })
+
+  it('does not flag an open-ended set that only touches the edge', () => {
+    const candidate = band(1, '21:00', '')
+    expect(noIssues(detectConflicts(candidate, [candidate, band(2, '20:00', '21:00')]))).toBe(true)
+  })
+
+  it('still ignores a candidate with no start time', () => {
+    const candidate = band(1, '', '')
+    expect(noIssues(detectConflicts(candidate, [candidate, band(2, '20:00', '21:00')]))).toBe(true)
+  })
+})
+
 // ─── resolveFestivalDay (#588) ───────────────────────────────────────────────
 // Exported so LineupTab's Day column/sort/filter resolve a performance's
 // festival day identically to detectConflicts's day-scoping — covered here

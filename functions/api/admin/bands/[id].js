@@ -338,9 +338,17 @@ export async function onRequestPut(context) {
       }
     }
 
-    // Check for conflicts only if we have all required scheduling fields
+    // Check for conflicts only when this PUT moves the set: a profile-only edit
+    // cannot create a clash, and must not be refused over one already stored
+    // (an open-ended set is now checked, #1550, and archived lineups stay
+    // editable for profile fields).
+    const scheduleChanged =
+      Number(actualVenueId) !== Number(performance?.venue_id) ||
+      (actualStartTime || null) !== (performance?.start_time || null) ||
+      (actualEndTime || null) !== (performance?.end_time || null) ||
+      (performanceDate !== undefined && (resolvedPerformanceDate || null) !== (performance?.performance_date || null));
     let conflicts = [];
-    if (!performance?.is_cancelled && actualVenueId && actualStartTime && actualEndTime && performance?.event_id) {
+    if (scheduleChanged && !performance?.is_cancelled && actualVenueId && actualStartTime && performance?.event_id) {
       conflicts = await checkConflicts(DB, {
         eventId: performance?.event_id,
         venueId: actualVenueId,
@@ -636,7 +644,7 @@ export async function onRequestPatch(context) {
     // active sets in one slot. Refused, never auto-resolved -- which set keeps
     // the slot is the admin's call.
     if (hasCancelled && isCancelled === 0 && performance.is_cancelled === 1) {
-      if (performance.venue_id && performance.start_time && performance.end_time) {
+      if (performance.venue_id && performance.start_time) {
         const conflicts = await checkConflicts(DB, {
           eventId: performance.event_id,
           venueId: performance.venue_id,

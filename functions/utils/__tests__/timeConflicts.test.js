@@ -8,6 +8,7 @@ import {
   checkConflicts,
   detectBulkConflicts,
   detectDraftConflicts,
+  formatSetRange,
 } from "../timeConflicts.js";
 import { createTestEnv, insertBand, insertEvent, insertVenue } from "../../api/test-utils.js";
 
@@ -46,11 +47,14 @@ describe("normalizeEndMinutes", () => {
 });
 
 describe("buildIntervals", () => {
-  it("produces two mirrored intervals for a same-day set", () => {
-    const intervals = buildIntervals("18:00", "19:00");
-    expect(intervals).toHaveLength(2);
-    expect(intervals[0]).toEqual([18 * 60, 19 * 60]);
-    expect(intervals[1]).toEqual([18 * 60 + 24 * 60, 19 * 60 + 24 * 60]);
+  it("produces one festival-night interval for an evening set", () => {
+    expect(buildIntervals("18:00", "19:00")).toEqual([[18 * 60, 19 * 60]]);
+  });
+
+  it("counts a start before 06:00 from 24:00, keeping its duration (#1553)", () => {
+    expect(buildIntervals("00:30", "01:30")).toEqual([[24 * 60 + 30, 25 * 60 + 30]]);
+    expect(buildIntervals("05:00", "07:00")).toEqual([[29 * 60, 31 * 60]]);
+    expect(buildIntervals("06:00", "07:00")).toEqual([[6 * 60, 7 * 60]]);
   });
 
   it("normalizes end for after-midnight sets", () => {
@@ -1006,5 +1010,171 @@ describe("detectBulkConflicts — D1's 100-parameter ceiling (#1131 review)", ()
     expect(messages, `a batch member must not appear as an existing occupant: ${messages}`).not.toContain(
       "Self A" + '" at the new venue',
     );
+  });
+});
+
+// A set with a start and no end occupies one hour for conflict detection (#1550).
+describe("open-ended sets count as one hour (#1550)", () => {
+  const opts = (ids) => ({ eventDate: "2026-08-01", changedIds: new Set(ids) });
+  const row = (id, start, end, extra = {}) => ({
+    id,
+    name: `Set ${id}`,
+    venue_id: 4,
+    start_time: start,
+    end_time: end,
+    ...extra,
+  });
+
+  it("detectDraftConflicts: open-ended 20:30 conflicts with 20:00-21:00", () => {
+    const found = detectDraftConflicts([row(1, "20:30", null), row(2, "20:00", "21:00")], opts([1, 2]));
+    expect(found).toHaveLength(1);
+    expect(found[0].a.endTime).toBeNull();
+  });
+
+  it("detectDraftConflicts: open-ended 21:00 only touches 20:00-21:00", () => {
+    expect(detectDraftConflicts([row(1, "21:00", null), row(2, "20:00", "21:00")], opts([1, 2]))).toEqual([]);
+    expect(detectDraftConflicts([row(1, "21:00", ""), row(2, "20:00", "21:00")], opts([1, 2]))).toEqual([]);
+  });
+
+  it("detectDraftConflicts: two open-ended sets 45 minutes apart conflict", () => {
+    expect(detectDraftConflicts([row(1, "20:00", null), row(2, "20:45", null)], opts([1, 2]))).toHaveLength(1);
+  });
+
+  it("detectDraftConflicts: open-ended 23:30 reaches past midnight and conflicts with 00:15-01:00", () => {
+    expect(detectDraftConflicts([row(1, "23:30", null), row(2, "00:15", "01:00")], opts([1, 2]))).toHaveLength(1);
+  });
+
+  it("detectDraftConflicts: a cancelled open-ended set never conflicts", () => {
+    const rows = [row(1, "20:30", null, { is_cancelled: 1 }), row(2, "20:00", "21:00")];
+    expect(detectDraftConflicts(rows, opts([1, 2]))).toEqual([]);
+  });
+
+  it("detectDraftConflicts: a set with no start is still skipped", () => {
+    expect(detectDraftConflicts([row(1, null, null), row(2, "20:00", "21:00")], opts([1, 2]))).toEqual([]);
+  });
+
+  it("buildIntervals gives an open end one hour", () => {
+    expect(buildIntervals("20:30", null)).toEqual([[1230, 1290]]);
+    expect(buildIntervals("05:30", null)).toEqual([[1770, 1830]]);
+  });
+
+  it("detectDraftConflicts: 05:30 and 06:15 on one festival night never meet, open-ended or not (#1553)", () => {
+    expect(detectDraftConflicts([row(1, "05:30", null), row(2, "06:15", "07:00")], opts([1, 2]))).toEqual([]);
+    expect(detectDraftConflicts([row(1, "05:30", "06:30"), row(2, "06:00", "07:00")], opts([1, 2]))).toEqual([]);
+  });
+
+  it("detectDraftConflicts: sets either side of midnight still meet; so do two after-midnight sets", () => {
+    expect(detectDraftConflicts([row(1, "23:30", "00:30"), row(2, "00:00", "01:00")], opts([1, 2]))).toHaveLength(1);
+    expect(detectDraftConflicts([row(1, "05:00", null), row(2, "05:45", "06:30")], opts([1, 2]))).toHaveLength(1);
+  });
+
+  it("computeNewEndTime keeps an open-ended set open-ended", () => {
+    expect(computeNewEndTime("20:00", null, "21:00")).toBeNull();
+    expect(computeNewEndTime("20:00", "", "21:00")).toBeNull();
+  });
+
+  it("formatSetRange names an open end instead of printing null", () => {
+    expect(formatSetRange("20:00", "21:00")).toBe("20:00-21:00");
+    expect(formatSetRange("20:30", null)).toBe("20:30, no end time");
+  });
+
+  it("checkConflicts: an open-ended candidate overlaps a stored 20:00-21:00 set", async () => {
+    const { env, rawDb } = createTestEnv();
+    const event = insertEvent(rawDb, { name: "Open Check", slug: "open-check", date: "2026-08-01" });
+    const venue = insertVenue(rawDb, { name: "Open Venue" });
+    insertBand(rawDb, {
+      name: "Stored",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "20:00",
+      end_time: "21:00",
+    });
+    const base = { eventId: event.id, venueId: venue.id, eventDate: event.date };
+    const hit = await checkConflicts(env.DB, { ...base, startTime: "20:30", endTime: null });
+    expect(hit).toHaveLength(1);
+    expect(hit[0].type).toBe("overlap");
+    expect(await checkConflicts(env.DB, { ...base, startTime: "21:00", endTime: null })).toEqual([]);
+  });
+
+  it("checkConflicts: a stored open-ended row blocks a candidate, and an identical open slot is an exact conflict", async () => {
+    const { env, rawDb } = createTestEnv();
+    const event = insertEvent(rawDb, { name: "Open Check 2", slug: "open-check-2", date: "2026-08-01" });
+    const venue = insertVenue(rawDb, { name: "Open Venue 2" });
+    insertBand(rawDb, {
+      name: "Stored Open",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "20:00",
+      end_time: null,
+    });
+    const base = { eventId: event.id, venueId: venue.id, eventDate: event.date };
+    const hit = await checkConflicts(env.DB, { ...base, startTime: "20:30", endTime: "21:30" });
+    expect(hit).toHaveLength(1);
+    expect(hit[0]).toMatchObject({ name: "Stored Open", endTime: null, type: "overlap" });
+    const same = await checkConflicts(env.DB, { ...base, startTime: "20:00", endTime: "" });
+    expect(same[0].type).toBe("conflict");
+  });
+
+  it("detectBulkConflicts change_time: an open-ended member moved onto an occupied hour conflicts", async () => {
+    const { env, rawDb } = createTestEnv();
+    const event = insertEvent(rawDb, { name: "Open Bulk", slug: "open-bulk", date: "2026-08-01" });
+    const venue = insertVenue(rawDb, { name: "Open Bulk Venue" });
+    const moving = insertBand(rawDb, {
+      name: "Mover",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "18:00",
+      end_time: null,
+    });
+    insertBand(rawDb, {
+      name: "Occupant",
+      event_id: event.id,
+      venue_id: venue.id,
+      start_time: "20:00",
+      end_time: "21:00",
+    });
+    const found = await detectBulkConflicts(env, {
+      action: "change_time",
+      bandIds: [moving.id],
+      params: { start_time: "20:30" },
+    });
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain("20:00-21:00");
+    expect(found[0].message).not.toContain("null");
+    const exact = await detectBulkConflicts(env, {
+      action: "change_time",
+      bandIds: [moving.id],
+      params: { start_time: "20:00" },
+    });
+    expect(exact).toHaveLength(1);
+  });
+
+  it("detectBulkConflicts move_venue: an open-ended occupant is named without 'null'", async () => {
+    const { env, rawDb } = createTestEnv();
+    const event = insertEvent(rawDb, { name: "Open Move", slug: "open-move", date: "2026-08-01" });
+    const source = insertVenue(rawDb, { name: "Open Source" });
+    const target = insertVenue(rawDb, { name: "Open Target" });
+    const moving = insertBand(rawDb, {
+      name: "Mover",
+      event_id: event.id,
+      venue_id: source.id,
+      start_time: "20:30",
+      end_time: "21:30",
+    });
+    insertBand(rawDb, {
+      name: "Occupant",
+      event_id: event.id,
+      venue_id: target.id,
+      start_time: "20:00",
+      end_time: null,
+    });
+    const found = await detectBulkConflicts(env, {
+      action: "move_venue",
+      bandIds: [moving.id],
+      params: { venue_id: target.id },
+    });
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain("no end time");
+    expect(found[0].message).not.toContain("null");
   });
 });

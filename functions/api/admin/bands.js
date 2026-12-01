@@ -528,7 +528,7 @@ export async function onRequestPost(context) {
     }
 
     // Check for conflicts (only if times are provided)
-    if (!isGlobalAdd && resolvedVenueId && startTime && endTime) {
+    if (!isGlobalAdd && resolvedVenueId && startTime) {
       const conflicts = await checkConflicts(DB, {
         eventId,
         venueId: resolvedVenueId,

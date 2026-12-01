@@ -173,6 +173,7 @@ Bands starting before 6 AM are "after-midnight" sets that belong to the _previou
 - **Storage:** `performance_date` is the festival **night**, not the calendar date the set falls on (production stores a 00:35 set on the same date as the 23:50 before it). Never step a pre-06:00 start back a day; move only the displayed instant forward (#1448).
 - **Ordering:** night first (`performance_date`), then `afterMidnightLastSql()` in SQL or `compareStartTimesAfterMidnightLast` in JS (#1537); `startTimeOrderGuard.test.js` requires both keys.
 - **Display (owner, 2026-11-28):** a late set shows its REAL date and names its night: "Mon, Aug 3 (Sunday night)", "Aug 3 12:25 AM, Sunday night". Day dividers and "Day N" stay keyed to the night. This supersedes #689's festival-day date.
+- **Conflict intervals use the same axis (#1553).** `buildIntervals` (server) and `buildTimeIntervals` (admin client) return one interval per set with a pre-06:00 start counted from 24:00, never the raw clock plus a +24h mirror, which made 05:30 collide with 06:00 on one festival night.
 - **Never remove or lower this threshold.** Any sort, filter, or conflict-detection that touches performance times must apply the same offset or delegate to `prepareBands`.
 
 ### Multi-row schedule saves check the FINAL state (#1161)
@@ -192,7 +193,7 @@ route multi-row edits back through the per-row PUT, and do not "simplify"
 `detectDraftConflicts` to compare a changed row against stored rows: that is
 exactly the regression, and the mutation gate reproduces it.
 
-Three things are load-bearing:
+Four things are load-bearing:
 
 - **Only pairs touching a changed row are reported**, matching the per-row PUT.
   A pre-existing clash between two untouched rows must not block an unrelated
@@ -208,6 +209,7 @@ Three things are load-bearing:
   makes every statement match nothing, and the handler answers 409. Only an
   **explicit** `meta.changes === 0` counts as "not applied" — an absent `meta`
   must not turn a committed save into a false "not saved".
+- **An open-ended set (a start, no end) occupies its first hour in every conflict check**, server and admin client, matching the fan surfaces' one-hour default (`IMPLIED_SET_MINUTES` in `functions/utils/timeConflicts.js`). The stored `end_time` stays NULL; the hour is implied for detection only, never written (#1550).
 
 ### Venue running late — one shift, one batch, never across 06:00 (#1249)
 

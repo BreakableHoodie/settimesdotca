@@ -165,6 +165,9 @@ export async function onRequestGet(context) {
             // like the two above, so any row carries the same value.
             age_restriction: row.age_restriction || null,
             presented_by: row.presented_by || null,
+            // The presenter's own link (#1548 PR): read-path sanitized like
+            // ticket_url, so a legacy non-http value is never reflected.
+            presented_by_url: normalizeHttpUrl(row.presented_by_url),
             // Read-path sanitize (#658, matches the ticket_url precedent
             // above): a pre-#616 legacy poster_url (e.g. a javascript:
             // scheme) must never be reflected to this public, unauthenticated
@@ -294,6 +297,7 @@ export async function onRequestGet(context) {
         poster_url: normalizeHttpUrl(event.poster_url),
         age_restriction: event.age_restriction,
         presented_by: event.presented_by,
+        presented_by_url: event.presented_by_url,
         band_count: event.playingBandIds.size,
         venue_count: event.venues.size,
         bands: includeBands ? event.bands : undefined,
@@ -341,6 +345,7 @@ export async function onRequestGet(context) {
           e.ticket_url as ticket_url,
           e.age_restriction as age_restriction,
           e.presented_by as presented_by,
+          e.presented_by_url as presented_by_url,
           e.poster_url as poster_url,
           p.band_profile_id as band_id,
           b.name as band_name,
@@ -402,6 +407,7 @@ export async function onRequestGet(context) {
           e.ticket_url as ticket_url,
           e.age_restriction as age_restriction,
           e.presented_by as presented_by,
+          e.presented_by_url as presented_by_url,
           e.poster_url as poster_url,
           p.band_profile_id as band_id,
           b.name as band_name,
@@ -465,6 +471,7 @@ export async function onRequestGet(context) {
           e.ticket_url as ticket_url,
           e.age_restriction as age_restriction,
           e.presented_by as presented_by,
+          e.presented_by_url as presented_by_url,
           e.poster_url as poster_url,
           p.band_profile_id as band_id,
           b.name as band_name,

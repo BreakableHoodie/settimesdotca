@@ -68,6 +68,22 @@ describe("GET /api/events/timeline — card carries age restriction and presente
     expect(card.presented_by).toBe("Fat Scheid & Pink Lemonade Records");
   });
 
+  it("carries the presenter URL, sanitized on read", async () => {
+    const { env, rawDb } = createTestEnv();
+    env.PUBLIC_DATA_PUBLISH_ENABLED = "true";
+    const event = seedEvent(rawDb);
+    rawDb
+      .prepare("UPDATE events SET presented_by = ?, presented_by_url = ? WHERE id = ?")
+      .run("Fat Scheid & Pink Lemonade Records", "https://www.instagram.com/pink.lemonade.records/", event.id);
+    let card = (await getTimeline(env)).upcoming.find((e) => e.slug === "door-policy-fest");
+    expect(card.presented_by_url).toBe("https://www.instagram.com/pink.lemonade.records/");
+
+    // A legacy non-http value must never reach this public endpoint.
+    rawDb.prepare("UPDATE events SET presented_by_url = ? WHERE id = ?").run("ftp://example.test/legacy", event.id);
+    card = (await getTimeline(env)).upcoming.find((e) => e.slug === "door-policy-fest");
+    expect(card.presented_by_url).toBeNull();
+  });
+
   it("returns null rather than undefined when neither is set", async () => {
     const { env, rawDb } = createTestEnv();
     env.PUBLIC_DATA_PUBLISH_ENABLED = "true";

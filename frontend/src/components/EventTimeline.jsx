@@ -619,6 +619,7 @@ function EventCard({
 }) {
   const [expanded, setExpanded] = useState(isLive) // Auto-expand live events
   const ticketHref = safeExternalHref(event.ticket_url)
+  const presenterHref = safeExternalHref(event.presented_by_url)
 
   // Gates the per-set day label in the "All Performers" grid below (#743) —
   // a single-day event must never show a redundant date on every set
@@ -760,7 +761,23 @@ function EventCard({
             {/* The promoter's credit, deliberately quieter than the age
                 restriction: it is attribution rather than something a fan has
                 to act on. */}
-            {event.presented_by && <p className="text-text-tertiary text-xs mb-4">Presented by {event.presented_by}</p>}
+            {event.presented_by && (
+              <p className="text-text-tertiary text-xs mb-4">
+                Presented by{' '}
+                {presenterHref !== '#' ? (
+                  <a
+                    href={presenterHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-text-secondary focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-500/70 rounded-xs"
+                  >
+                    {event.presented_by}
+                  </a>
+                ) : (
+                  event.presented_by
+                )}
+              </p>
+            )}
             {!event.presented_by && <div className="mb-4" />}
 
             {/* Event Stats */}

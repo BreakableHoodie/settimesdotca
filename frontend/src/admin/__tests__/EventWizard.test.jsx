@@ -80,4 +80,39 @@ describe('EventWizard', () => {
     expect(screen.getByText('The Headliners')).toBeInTheDocument()
     expect(screen.getByText(/8:00 PM - 9:00 PM/i)).toBeInTheDocument()
   })
+
+  // #1548: the end is optional, as on the Lineup form.
+  it('adds a band with a start time and no end time', () => {
+    advanceToVenuesStep()
+    fireEvent.change(screen.getByPlaceholderText(/Venue name/i), { target: { value: 'Main Stage' } })
+    fireEvent.click(screen.getByRole('button', { name: /Add Venue/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^Next$/i }))
+
+    fireEvent.change(screen.getByPlaceholderText(/Band name/i), { target: { value: 'The Closers' } })
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: screen.getByRole('option', { name: 'Main Stage' }).getAttribute('value') },
+    })
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '23:30' } })
+    expect(screen.getByLabelText('End time (optional)')).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: /Add Band/i }))
+
+    expect(screen.getByText('The Closers')).toBeInTheDocument()
+    expect(screen.getByText(/Main Stage • 11:30 PM$/)).toBeInTheDocument()
+  })
+
+  it('still requires a start time', () => {
+    advanceToVenuesStep()
+    fireEvent.change(screen.getByPlaceholderText(/Venue name/i), { target: { value: 'Main Stage' } })
+    fireEvent.click(screen.getByRole('button', { name: /Add Venue/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^Next$/i }))
+
+    fireEvent.change(screen.getByPlaceholderText(/Band name/i), { target: { value: 'No Time Yet' } })
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: screen.getByRole('option', { name: 'Main Stage' }).getAttribute('value') },
+    })
+    fireEvent.change(screen.getByLabelText('End time (optional)'), { target: { value: '23:00' } })
+    fireEvent.click(screen.getByRole('button', { name: /Add Band/i }))
+
+    expect(screen.queryByText('No Time Yet', { selector: 'div' })).not.toBeInTheDocument()
+  })
 })

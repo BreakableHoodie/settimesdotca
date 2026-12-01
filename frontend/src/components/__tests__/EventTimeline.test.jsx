@@ -621,6 +621,24 @@ describe('EventTimeline card door policy and presenter (#1065)', () => {
     expect(screen.getByText('Presented by Fat Scheid & Pink Lemonade Records')).toBeInTheDocument()
   })
 
+  it('links the presenter credit to the presenter URL in a new tab', async () => {
+    mountWith({
+      presented_by: 'Fat Scheid & Pink Lemonade Records',
+      presented_by_url: 'https://www.instagram.com/pink.lemonade.records/',
+    })
+    const link = await screen.findByRole('link', { name: 'Fat Scheid & Pink Lemonade Records' })
+    expect(link).toHaveAttribute('href', 'https://www.instagram.com/pink.lemonade.records/')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(link.closest('p')).toHaveTextContent(/^Presented by Fat Scheid & Pink Lemonade Records$/)
+  })
+
+  it('keeps the presenter credit as plain text when the URL is missing or unsafe', async () => {
+    mountWith({ presented_by: 'Fat Scheid & Pink Lemonade Records', presented_by_url: 'javascript:alert(1)' })
+    expect(await screen.findByText('Presented by Fat Scheid & Pink Lemonade Records')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Fat Scheid & Pink Lemonade Records' })).not.toBeInTheDocument()
+  })
+
   it('renders neither when the event carries neither', async () => {
     mountWith({ age_restriction: null, presented_by: null })
     expect(await screen.findByText('Door Policy Fest')).toBeInTheDocument()

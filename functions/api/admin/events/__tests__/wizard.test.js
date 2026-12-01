@@ -195,7 +195,32 @@ describe("POST /api/admin/events/wizard - band validation", () => {
     });
     expect(res.status).toBe(400);
     const data = await res.json();
-    expect(data.message).toMatch(/start and end time are required/i);
+    expect(data.message).toMatch(/start time is required/i);
+  });
+
+  // #1548: like the Lineup form, a set may have no end. A closing act with no
+  // billed end is left blank, never invented.
+  it("accepts a set with no end time and stores end_time as NULL", async () => {
+    const payload = basePayload();
+    delete payload.bands[0].endTime;
+    payload.bands.push({ name: "Band Two", venueIndex: 0, startTime: "22:00", endTime: "" });
+    const res = await wizardHandler.onRequestPost({ request: makeRequest(payload), env });
+    expect(res.status).toBe(201);
+    const { event } = await res.json();
+    const rows = rawDb
+      .prepare("SELECT start_time, end_time FROM performances WHERE event_id = ? ORDER BY start_time")
+      .all(event.id);
+    expect(rows).toEqual([
+      { start_time: "20:00", end_time: null },
+      { start_time: "22:00", end_time: null },
+    ]);
+  });
+
+  it("still validates an end time when one is given", async () => {
+    const payload = basePayload();
+    payload.bands[0].endTime = "25:99";
+    const res = await wizardHandler.onRequestPost({ request: makeRequest(payload), env });
+    expect(res.status).toBe(400);
   });
 
   it("rejects out-of-range venueIndex with 400", async () => {

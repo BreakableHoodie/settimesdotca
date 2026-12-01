@@ -201,7 +201,9 @@ function BandsStep({ eventData, onChange }) {
   const bands = Array.isArray(eventData?.bands) ? eventData.bands : []
 
   const handleAddBand = () => {
-    if (!newBand.name.trim() || !newBand.venueId || !newBand.startTime || !newBand.endTime) return
+    // The end is optional, as on the Lineup form: a closing act with no billed
+    // end is left blank, never invented (#1548).
+    if (!newBand.name.trim() || !newBand.venueId || !newBand.startTime) return
 
     const band = {
       id: Date.now(), // Temporary ID
@@ -288,6 +290,7 @@ function BandsStep({ eventData, onChange }) {
               type="time"
               value={newBand.startTime}
               onChange={e => setNewBand(prev => ({ ...prev, startTime: e.target.value }))}
+              aria-label="Start time"
               className="min-h-[44px] px-3 py-2 rounded bg-bg-navy text-white border border-gray-600 focus:border-accent-500 focus:outline-hidden"
               placeholder="Start time"
             />
@@ -295,8 +298,9 @@ function BandsStep({ eventData, onChange }) {
               type="time"
               value={newBand.endTime}
               onChange={e => setNewBand(prev => ({ ...prev, endTime: e.target.value }))}
+              aria-label="End time (optional)"
               className="min-h-[44px] px-3 py-2 rounded bg-bg-navy text-white border border-gray-600 focus:border-accent-500 focus:outline-hidden"
-              placeholder="End time"
+              placeholder="End time (optional)"
             />
           </div>
 

@@ -126,23 +126,29 @@ export async function onRequestPost(context) {
       if (!Number.isInteger(venueIndex) || venueIndex < 0 || venueIndex >= sanitizedVenues.length) {
         throw new Error(`Band ${i + 1}: venueIndex ${venueIndex} is out of range`);
       }
-      if (!b?.startTime || !b?.endTime) {
-        throw new Error(`Band ${i + 1}: start and end time are required`);
+      // A start is required; the end is optional, as on the Lineup form (#1548).
+      // A closing act with no billed end is left blank rather than invented:
+      // calendar surfaces treat a missing end as one hour (CLAUDE.md 'Calendar
+      // surfaces never invent times').
+      if (!b?.startTime) {
+        throw new Error(`Band ${i + 1}: start time is required`);
       }
       const startCheck = isValidTime(b.startTime);
       if (!startCheck.valid) throw new Error(`Band ${i + 1}: ${startCheck.error}`);
-      const endCheck = isValidTime(b.endTime);
-      if (!endCheck.valid) throw new Error(`Band ${i + 1}: ${endCheck.error}`);
-      const setTimesCheck = validateSetTimes(b.startTime, b.endTime);
-      if (!setTimesCheck.valid) {
-        throw new Error(`Band ${i + 1}: ${setTimesCheck.error.toLowerCase()}`);
-      }
-      const [sh, sm] = b.startTime.split(":").map(Number);
-      const [eh, em] = b.endTime.split(":").map(Number);
-      const startM = sh * 60 + sm;
-      const endM = eh * 60 + em;
-      if (endM < startM && 24 * 60 - startM + endM > 8 * 60) {
-        throw new Error(`Band ${i + 1}: end time must be after start time`);
+      if (b.endTime) {
+        const endCheck = isValidTime(b.endTime);
+        if (!endCheck.valid) throw new Error(`Band ${i + 1}: ${endCheck.error}`);
+        const setTimesCheck = validateSetTimes(b.startTime, b.endTime);
+        if (!setTimesCheck.valid) {
+          throw new Error(`Band ${i + 1}: ${setTimesCheck.error.toLowerCase()}`);
+        }
+        const [sh, sm] = b.startTime.split(":").map(Number);
+        const [eh, em] = b.endTime.split(":").map(Number);
+        const startM = sh * 60 + sm;
+        const endM = eh * 60 + em;
+        if (endM < startM && 24 * 60 - startM + endM > 8 * 60) {
+          throw new Error(`Band ${i + 1}: end time must be after start time`);
+        }
       }
       let url;
       try {

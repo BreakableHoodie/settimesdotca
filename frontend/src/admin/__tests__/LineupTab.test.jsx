@@ -540,6 +540,19 @@ describe('LineupTab — editing a performance: form conflicts, the 409 merge, an
     expect(within(form).getByTestId('form-conflicts')).toHaveTextContent('overlaps:Warm Act;conflicts:')
   })
 
+  it('editing a cancelled set reports no clash with the act now in its slot', async () => {
+    const bands = [
+      makeBand({ id: 2, name: 'Replacement', venue_id: 1, start_time: '20:00', end_time: '21:00' }),
+      makeBand({ id: 1, name: 'Pulled Act', venue_id: 1, start_time: '20:00', end_time: null, is_cancelled: 1 }),
+    ]
+    await renderLineup({ bands })
+    const table = screen.getByRole('table')
+
+    fireEvent.click(within(rowFor(table, 'Pulled Act')).getByRole('button', { name: 'Edit' }))
+    const form = await screen.findByTestId('band-form')
+    expect(within(form).getByTestId('form-conflicts')).toHaveTextContent('overlaps:;conflicts:')
+  })
+
   it('merges a server-reported 409 conflict into the client-side one instead of replacing it', async () => {
     const bands = [
       makeBand({ id: 2, name: 'Warm Act', venue_id: 1, start_time: '20:00', end_time: '22:00' }),

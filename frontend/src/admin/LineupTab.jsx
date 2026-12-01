@@ -507,6 +507,9 @@ export default function LineupTab({ selectedEventId, selectedEvent, events, show
         start_time: formData.start_time,
         end_time: formData.end_time,
         performance_date: formData.performance_date || null,
+        // A cancelled set never conflicts (owner decision 2026-09-22), so the
+        // set being edited carries its own cancellation flag into the check.
+        is_cancelled: editingId != null ? (bands.find(b => b.id === editingId)?.is_cancelled ?? 0) : 0,
       },
       bands,
       selectedEvent?.date

@@ -1037,8 +1037,8 @@ describe("open-ended sets count as one hour (#1550)", () => {
     expect(detectDraftConflicts([row(1, "20:00", null), row(2, "20:45", null)], opts([1, 2]))).toHaveLength(1);
   });
 
-  it("detectDraftConflicts: open-ended 05:30 reaches 06:30 and conflicts with 06:00-07:00", () => {
-    expect(detectDraftConflicts([row(1, "05:30", null), row(2, "06:00", "07:00")], opts([1, 2]))).toHaveLength(1);
+  it("detectDraftConflicts: open-ended 23:30 reaches past midnight and conflicts with 00:15-01:00", () => {
+    expect(detectDraftConflicts([row(1, "23:30", null), row(2, "00:15", "01:00")], opts([1, 2]))).toHaveLength(1);
   });
 
   it("detectDraftConflicts: a cancelled open-ended set never conflicts", () => {

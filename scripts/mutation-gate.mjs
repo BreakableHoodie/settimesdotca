@@ -1274,6 +1274,25 @@ export const MUTATIONS = [
     stack: "frontend",
   },
   {
+    id: "conflict-intervals-on-festival-night-axis-server",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' — conflict detection places a pre-06:00 start after midnight, so 05:30 and 06:15 on one festival night never meet and 23:30-00:30 meets 00:00-01:00 (#1553)",
+    file: "functions/utils/timeConflicts.js",
+    find: "const festivalStart = startMinutes < AFTER_MIDNIGHT_THRESHOLD_HOUR * 60 ? startMinutes + 24 * 60 : startMinutes;",
+    replace: "const festivalStart = startMinutes;",
+    tests: ["functions/utils/__tests__/timeConflicts.test.js"],
+  },
+  {
+    id: "conflict-intervals-on-festival-night-axis-client",
+    invariant:
+      "CLAUDE.md 'After-midnight band sorting' — the admin client places a pre-06:00 start after midnight for conflict detection, like the server (#1553)",
+    file: "src/admin/utils/timeUtils.js",
+    find: "startMinutes < AFTER_MIDNIGHT_THRESHOLD_MINUTES ? startMinutes + MINUTES_PER_DAY : startMinutes",
+    replace: "startMinutes",
+    tests: ["src/admin/utils/__tests__/timeUtils.test.js"],
+    stack: "frontend",
+  },
+  {
     id: "schedule-save-archive-race",
     invariant:
       "CLAUDE.md 'Multi-row schedule saves check the FINAL state (#1161)' — an event archived mid-request is not written to",

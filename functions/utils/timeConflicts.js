@@ -1,5 +1,7 @@
 // Shared time-conflict utilities for scheduling operations.
-// Handles sets that cross midnight by building mirrored intervals.
+// Sets are compared on the festival-night axis (see buildIntervals).
+
+import { AFTER_MIDNIGHT_THRESHOLD_HOUR } from "./eventDay.js";
 
 export function toMinutes(time) {
   const [hours, minutes] = time.split(":").map(Number);
@@ -36,14 +38,24 @@ export function formatSetRange(start, end) {
 
 const sameEnd = (a, b) => (a || null) === (b || null);
 
+/**
+ * A set's interval in festival-night minutes. A start before 06:00 belongs to
+ * the previous evening (CLAUDE.md 'After-midnight band sorting'), so it counts
+ * from 24:00: on one festival night, 05:30 is the next morning and 06:15 is the
+ * same day, and they never meet. The duration is kept, so 23:30-00:30 is
+ * [1410, 1470] and still meets 00:00-01:00 at [1440, 1500].
+ *
+ * This replaced a raw-clock interval plus a +24h mirror, which made a set just
+ * before 06:00 collide with an early-morning set from the other end of the
+ * same festival day (#1553). One interval, returned in an array so callers
+ * keep comparing with `.some`.
+ */
 export function buildIntervals(start, end) {
   const startMinutes = toMinutes(start);
   const endMinutes = end ? toMinutes(end) : startMinutes + IMPLIED_SET_MINUTES;
-  const normalizedEnd = normalizeEndMinutes(startMinutes, endMinutes);
-  return [
-    [startMinutes, normalizedEnd],
-    [startMinutes + 24 * 60, normalizedEnd + 24 * 60],
-  ];
+  const duration = normalizeEndMinutes(startMinutes, endMinutes) - startMinutes;
+  const festivalStart = startMinutes < AFTER_MIDNIGHT_THRESHOLD_HOUR * 60 ? startMinutes + 24 * 60 : startMinutes;
+  return [[festivalStart, festivalStart + duration]];
 }
 
 export function intervalsOverlap(a, b) {

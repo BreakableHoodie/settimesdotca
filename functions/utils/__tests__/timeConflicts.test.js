@@ -47,11 +47,14 @@ describe("normalizeEndMinutes", () => {
 });
 
 describe("buildIntervals", () => {
-  it("produces two mirrored intervals for a same-day set", () => {
-    const intervals = buildIntervals("18:00", "19:00");
-    expect(intervals).toHaveLength(2);
-    expect(intervals[0]).toEqual([18 * 60, 19 * 60]);
-    expect(intervals[1]).toEqual([18 * 60 + 24 * 60, 19 * 60 + 24 * 60]);
+  it("produces one festival-night interval for an evening set", () => {
+    expect(buildIntervals("18:00", "19:00")).toEqual([[18 * 60, 19 * 60]]);
+  });
+
+  it("counts a start before 06:00 from 24:00, keeping its duration (#1553)", () => {
+    expect(buildIntervals("00:30", "01:30")).toEqual([[24 * 60 + 30, 25 * 60 + 30]]);
+    expect(buildIntervals("05:00", "07:00")).toEqual([[29 * 60, 31 * 60]]);
+    expect(buildIntervals("06:00", "07:00")).toEqual([[6 * 60, 7 * 60]]);
   });
 
   it("normalizes end for after-midnight sets", () => {
@@ -1050,11 +1053,19 @@ describe("open-ended sets count as one hour (#1550)", () => {
     expect(detectDraftConflicts([row(1, null, null), row(2, "20:00", "21:00")], opts([1, 2]))).toEqual([]);
   });
 
-  it("buildIntervals gives an open end one hour, and the mirrored interval", () => {
-    expect(buildIntervals("20:30", null)).toEqual([
-      [1230, 1290],
-      [2670, 2730],
-    ]);
+  it("buildIntervals gives an open end one hour", () => {
+    expect(buildIntervals("20:30", null)).toEqual([[1230, 1290]]);
+    expect(buildIntervals("05:30", null)).toEqual([[1770, 1830]]);
+  });
+
+  it("detectDraftConflicts: 05:30 and 06:15 on one festival night never meet, open-ended or not (#1553)", () => {
+    expect(detectDraftConflicts([row(1, "05:30", null), row(2, "06:15", "07:00")], opts([1, 2]))).toEqual([]);
+    expect(detectDraftConflicts([row(1, "05:30", "06:30"), row(2, "06:00", "07:00")], opts([1, 2]))).toEqual([]);
+  });
+
+  it("detectDraftConflicts: sets either side of midnight still meet; so do two after-midnight sets", () => {
+    expect(detectDraftConflicts([row(1, "23:30", "00:30"), row(2, "00:00", "01:00")], opts([1, 2]))).toHaveLength(1);
+    expect(detectDraftConflicts([row(1, "05:00", null), row(2, "05:45", "06:30")], opts([1, 2]))).toHaveLength(1);
   });
 
   it("computeNewEndTime keeps an open-ended set open-ended", () => {

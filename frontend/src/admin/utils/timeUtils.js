@@ -43,10 +43,11 @@ const buildTimeIntervals = (startTime, endTime) => {
     return []
   }
 
-  return [
-    [startMinutes, normalizedEnd],
-    [startMinutes + MINUTES_PER_DAY, normalizedEnd + MINUTES_PER_DAY],
-  ]
+  // Festival-night axis, as on the server (#1553): a start before 06:00 counts
+  // from 24:00, so 05:30 and 06:15 on one festival night never meet, while
+  // 23:30-00:30 still meets 00:00-01:00. One interval, no +24h mirror.
+  const festivalStart = startMinutes < AFTER_MIDNIGHT_THRESHOLD_MINUTES ? startMinutes + MINUTES_PER_DAY : startMinutes
+  return [[festivalStart, festivalStart + (normalizedEnd - startMinutes)]]
 }
 
 export const calculateEndTimeFromDuration = (startTime, durationMinutes) => {

@@ -291,6 +291,20 @@ describe('detectConflicts — open-ended sets', () => {
     expect(result.conflicts).toEqual(['Band 2'])
   })
 
+  it('05:30 and 06:15 on one festival night never meet, open-ended or not (#1553)', () => {
+    const open = band(1, '05:30', '')
+    expect(noIssues(detectConflicts(open, [open, band(2, '06:15', '07:00')]))).toBe(true)
+    const bounded = band(1, '05:30', '06:30')
+    expect(noIssues(detectConflicts(bounded, [bounded, band(2, '06:00', '07:00')]))).toBe(true)
+  })
+
+  it('sets either side of midnight still meet (#1553)', () => {
+    const late = band(1, '23:30', '00:30')
+    expect(detectConflicts(late, [late, band(2, '00:00', '01:00')]).overlaps).toEqual(['Band 2'])
+    const open = band(1, '23:30', '')
+    expect(detectConflicts(open, [open, band(2, '00:15', '01:00')]).overlaps).toEqual(['Band 2'])
+  })
+
   it('does not flag an open-ended set that only touches the edge', () => {
     const candidate = band(1, '21:00', '')
     expect(noIssues(detectConflicts(candidate, [candidate, band(2, '20:00', '21:00')]))).toBe(true)

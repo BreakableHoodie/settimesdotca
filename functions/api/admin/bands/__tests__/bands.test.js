@@ -916,6 +916,42 @@ describe("Admin bands API - Conflicts", () => {
     expect(rawDb.prepare("SELECT COUNT(*) AS n FROM performances WHERE event_id = ?").get(ev.id).n).toBe(1);
   });
 
+  it("a profile-only PUT on a stored open-ended set is not refused over its stored clash (#1550)", async () => {
+    const { env, rawDb, headers } = createTestEnv({ role: "editor" });
+    const ev = insertEvent(rawDb, { name: "LegacyOpenClash", slug: "legacy-open-clash" });
+    const venue = insertVenue(rawDb, { name: "Legacy Venue" });
+    insertBand(rawDb, {
+      name: "Band One",
+      event_id: ev.id,
+      venue_id: venue.id,
+      start_time: "20:00",
+      end_time: "21:00",
+    });
+    const open = insertBand(rawDb, {
+      name: "Band Two",
+      event_id: ev.id,
+      venue_id: venue.id,
+      start_time: "20:30",
+      end_time: null,
+    });
+    const put = (body) =>
+      bandIdHandler.onRequestPut({
+        request: new Request(`https://example.test/api/admin/bands/${open.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: JSON.stringify(body),
+        }),
+        env,
+        data: { user: { role: "editor" } },
+      });
+
+    expect((await put({ genre: "Indie" })).status).toBe(200);
+    // Re-sending the same times is not a move either.
+    expect((await put({ startTime: "20:30", venueId: venue.id })).status).toBe(200);
+    // Actually moving it still runs the check.
+    expect((await put({ startTime: "20:15" })).status).toBe(409);
+  });
+
   it("multi-day: same venue + time on different festival days does NOT conflict (#540)", async () => {
     const { env, rawDb, headers } = createTestEnv({ role: "editor" });
     const ev = insertEvent(rawDb, {

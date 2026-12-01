@@ -79,7 +79,7 @@ export default function ScheduleGrid({ bands, venues, eventDate, onSave, saving 
     for (const band of sortedBands) {
       if (band.is_cancelled) continue
       const draft = getDraft(band)
-      if (!draft.venueId || !draft.startTime || !draft.endTime) {
+      if (!draft.venueId || !draft.startTime) {
         map.set(band.id, { overlaps: [], conflicts: [] })
         continue
       }
@@ -88,7 +88,7 @@ export default function ScheduleGrid({ bands, venues, eventDate, onSave, saving 
         event_id: band.event_id,
         venue_id: Number(draft.venueId),
         start_time: draft.startTime,
-        end_time: draft.endTime,
+        end_time: draft.endTime || null,
         performance_date: band.performance_date || null,
       }
       map.set(band.id, detectConflicts(candidate, draftRows, eventDate))

@@ -893,6 +893,29 @@ describe("Admin bands API - Conflicts", () => {
     expect(data2.conflicts.length).toBeGreaterThan(0);
   });
 
+  it("a new set with no end time into an occupied hour is refused (#1550)", async () => {
+    const { env, rawDb, headers } = createTestEnv({ role: "editor" });
+    const ev = insertEvent(rawDb, { name: "OpenEndedConflict", slug: "open-ended-conflict" });
+    const venue = insertVenue(rawDb, { name: "Open Ended Venue" });
+    insertBand(rawDb, {
+      name: "Band One",
+      event_id: ev.id,
+      venue_id: venue.id,
+      start_time: "20:00",
+      end_time: "21:00",
+    });
+
+    const request = new Request("https://example.test/api/admin/bands", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ eventId: ev.id, venueId: venue.id, name: "Band Two", startTime: "20:30" }),
+    });
+    const res = await bandsHandler.onRequestPost({ request, env, data: { user: { role: "editor" } } });
+    expect(res.status).toBe(409);
+    expect((await res.json()).conflicts.length).toBeGreaterThan(0);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM performances WHERE event_id = ?").get(ev.id).n).toBe(1);
+  });
+
   it("multi-day: same venue + time on different festival days does NOT conflict (#540)", async () => {
     const { env, rawDb, headers } = createTestEnv({ role: "editor" });
     const ev = insertEvent(rawDb, {

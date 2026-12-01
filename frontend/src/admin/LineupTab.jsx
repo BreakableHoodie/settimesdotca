@@ -330,7 +330,8 @@ export default function LineupTab({ selectedEventId, selectedEvent, events, show
         setServerConflicts({ overlaps: serverOverlaps, conflicts: serverExact })
         const allNames = err.details.conflicts
           .map(c => {
-            const range = c.startTime && c.endTime ? `${c.startTime}-${c.endTime}` : ''
+            // A clashing set with no end time is still named with its start (#1550).
+            const range = c.startTime ? (c.endTime ? `${c.startTime}-${c.endTime}` : `${c.startTime}, no end time`) : ''
             const label = c.type === 'conflict' ? 'exact conflict' : 'overlap'
             return range ? `${c.name} (${label}: ${range})` : c.name
           })
@@ -497,7 +498,7 @@ export default function LineupTab({ selectedEventId, selectedEvent, events, show
   }, [bands, selectedEvent?.date])
 
   const formConflicts = useMemo(() => {
-    if (!formData.venue_id || !formData.start_time || !formData.end_time) return { overlaps: [], conflicts: [] }
+    if (!formData.venue_id || !formData.start_time) return { overlaps: [], conflicts: [] }
     return detectConflicts(
       {
         id: editingId,

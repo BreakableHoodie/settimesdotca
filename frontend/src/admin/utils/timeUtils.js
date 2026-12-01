@@ -1,5 +1,6 @@
 import { AFTER_MIDNIGHT_THRESHOLD_HOUR } from '../../utils/festivalDays'
 import { compareByName } from '../../utils/sortableName'
+import { DEFAULT_SET_DURATION_MS } from '../../utils/bandUtils'
 
 const MINUTES_PER_DAY = 24 * 60
 // Bands starting before this hour are treated as after-midnight (same night as the preceding
@@ -27,8 +28,13 @@ const normalizeEndMinutes = (startMinutes, endMinutes) => {
 
 const buildTimeIntervals = (startTime, endTime) => {
   const startMinutes = parseTimeToMinutes(startTime)
-  const endMinutes = parseTimeToMinutes(endTime)
-  if (startMinutes == null || endMinutes == null) {
+  // A set with a start and no end occupies the fan surfaces' one-hour default for
+  // conflict detection only (#1550); the stored end stays empty.
+  if (startMinutes == null) {
+    return []
+  }
+  const endMinutes = endTime ? parseTimeToMinutes(endTime) : startMinutes + DEFAULT_SET_DURATION_MS / 60000
+  if (endMinutes == null) {
     return []
   }
 
@@ -135,7 +141,7 @@ export const detectConflicts = (candidateBand, bands, eventDate = null) => {
   if (!candidateBand || !bands?.length) return empty
 
   const { event_id: eventId, venue_id: venueId, start_time: startTime, end_time: endTime, id } = candidateBand
-  if (!eventId || !venueId || !startTime || !endTime) return empty
+  if (!eventId || !venueId || !startTime) return empty
 
   const bandIntervals = buildTimeIntervals(startTime, endTime)
   if (!bandIntervals.length) return empty
@@ -157,7 +163,7 @@ export const detectConflicts = (candidateBand, bands, eventDate = null) => {
     const otherIntervals = buildTimeIntervals(other.start_time, other.end_time)
     if (!otherIntervals.some(b => bandIntervals.some(a => intervalsOverlap(a, b)))) continue
 
-    if (other.start_time === startTime && other.end_time === endTime) {
+    if (other.start_time === startTime && (other.end_time || null) === (endTime || null)) {
       conflicts.push(other.name)
     } else {
       overlaps.push(other.name)

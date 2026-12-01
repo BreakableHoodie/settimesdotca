@@ -340,7 +340,7 @@ export async function onRequestPut(context) {
 
     // Check for conflicts only if we have all required scheduling fields
     let conflicts = [];
-    if (!performance?.is_cancelled && actualVenueId && actualStartTime && actualEndTime && performance?.event_id) {
+    if (!performance?.is_cancelled && actualVenueId && actualStartTime && performance?.event_id) {
       conflicts = await checkConflicts(DB, {
         eventId: performance?.event_id,
         venueId: actualVenueId,
@@ -636,7 +636,7 @@ export async function onRequestPatch(context) {
     // active sets in one slot. Refused, never auto-resolved -- which set keeps
     // the slot is the admin's call.
     if (hasCancelled && isCancelled === 0 && performance.is_cancelled === 1) {
-      if (performance.venue_id && performance.start_time && performance.end_time) {
+      if (performance.venue_id && performance.start_time) {
         const conflicts = await checkConflicts(DB, {
           eventId: performance.event_id,
           venueId: performance.venue_id,

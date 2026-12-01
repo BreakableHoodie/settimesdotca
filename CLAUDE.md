@@ -192,7 +192,7 @@ route multi-row edits back through the per-row PUT, and do not "simplify"
 `detectDraftConflicts` to compare a changed row against stored rows: that is
 exactly the regression, and the mutation gate reproduces it.
 
-Three things are load-bearing:
+Four things are load-bearing:
 
 - **Only pairs touching a changed row are reported**, matching the per-row PUT.
   A pre-existing clash between two untouched rows must not block an unrelated
@@ -208,6 +208,7 @@ Three things are load-bearing:
   makes every statement match nothing, and the handler answers 409. Only an
   **explicit** `meta.changes === 0` counts as "not applied" — an absent `meta`
   must not turn a committed save into a false "not saved".
+- **An open-ended set (a start, no end) occupies its first hour in every conflict check**, server and admin client, matching the fan surfaces' one-hour default (`IMPLIED_SET_MINUTES` in `functions/utils/timeConflicts.js`). The stored `end_time` stays NULL; the hour is implied for detection only, never written (#1550).
 
 ### Venue running late — one shift, one batch, never across 06:00 (#1249)
 

@@ -1241,8 +1241,8 @@ export const MUTATIONS = [
     file: "functions/utils/timeConflicts.js",
     // Survived every test until the pair was also asserted in [active,
     // cancelled] order -- the a-side guard masked it (CodeRabbit).
-    find: "if (b.is_cancelled || b.venue_id == null || !b.start_time || !b.end_time || a.venue_id !== b.venue_id) continue;",
-    replace: "if (b.venue_id == null || !b.start_time || !b.end_time || a.venue_id !== b.venue_id) continue;",
+    find: "if (b.is_cancelled || b.venue_id == null || !b.start_time || a.venue_id !== b.venue_id) continue;",
+    replace: "if (b.venue_id == null || !b.start_time || a.venue_id !== b.venue_id) continue;",
     tests: ["functions/utils/__tests__/timeConflicts.test.js"],
   },
   {
@@ -1250,9 +1250,28 @@ export const MUTATIONS = [
     invariant:
       "CLAUDE.md 'Multi-row schedule saves check the FINAL state (#1161)' — cancelled rows never conflict on either side of a draft schedule check",
     file: "functions/utils/timeConflicts.js",
-    find: "if (a.is_cancelled || a.venue_id == null || !a.start_time || !a.end_time) continue;",
-    replace: "if (a.venue_id == null || !a.start_time || !a.end_time) continue;",
+    find: "if (a.is_cancelled || a.venue_id == null || !a.start_time) continue;",
+    replace: "if (a.venue_id == null || !a.start_time) continue;",
     tests: ["functions/utils/__tests__/timeConflicts.test.js"],
+  },
+  {
+    id: "open-ended-set-counts-as-one-hour-server",
+    invariant:
+      "CLAUDE.md 'Multi-row schedule saves check the FINAL state (#1161)' — a set with a start and no end occupies its first hour in every server conflict check (#1550)",
+    file: "functions/utils/timeConflicts.js",
+    find: "const endMinutes = end ? toMinutes(end) : startMinutes + IMPLIED_SET_MINUTES;",
+    replace: "const endMinutes = end ? toMinutes(end) : startMinutes;",
+    tests: ["functions/utils/__tests__/timeConflicts.test.js"],
+  },
+  {
+    id: "open-ended-set-counts-as-one-hour-client",
+    invariant:
+      "CLAUDE.md 'Multi-row schedule saves check the FINAL state (#1161)' — the admin client counts a set with a start and no end as one hour, like the server (#1550)",
+    file: "src/admin/utils/timeUtils.js",
+    find: "const endMinutes = endTime ? parseTimeToMinutes(endTime) : startMinutes + DEFAULT_SET_DURATION_MS / 60000",
+    replace: "const endMinutes = endTime ? parseTimeToMinutes(endTime) : startMinutes",
+    tests: ["src/admin/utils/__tests__/timeUtils.test.js"],
+    stack: "frontend",
   },
   {
     id: "schedule-save-archive-race",

@@ -111,8 +111,10 @@ describe("GET /api/events/timeline — card carries age restriction and presente
     // doors -> first set -> local midnight, earliest wins (CLAUDE.md,
     // "events.doors_json + the 'started' start edge").
     rawDb
-      .prepare("UPDATE events SET age_restriction = ?, presented_by = ?, doors_json = ? WHERE id = ?")
-      .run("19+", "Live Promoter", JSON.stringify({ [today]: "00:00" }), event.id);
+      .prepare(
+        "UPDATE events SET age_restriction = ?, presented_by = ?, presented_by_url = ?, doors_json = ? WHERE id = ?",
+      )
+      .run("19+", "Live Promoter", "https://live.example.test/", JSON.stringify({ [today]: "00:00" }), event.id);
 
     const body = await getTimeline(env);
     const card = (body.now || []).find((e) => e.slug === "live-door-policy");
@@ -120,6 +122,7 @@ describe("GET /api/events/timeline — card carries age restriction and presente
     expect(card).toBeDefined();
     expect(card.age_restriction).toBe("19+");
     expect(card.presented_by).toBe("Live Promoter");
+    expect(card.presented_by_url).toBe("https://live.example.test/");
   });
 
   it("carries them on a PAST event too, not just upcoming", async () => {
@@ -131,8 +134,8 @@ describe("GET /api/events/timeline — card carries age restriction and presente
       status: "archived",
     });
     rawDb
-      .prepare("UPDATE events SET age_restriction = ?, presented_by = ? WHERE id = ?")
-      .run("All Ages", "Some Promoter", event.id);
+      .prepare("UPDATE events SET age_restriction = ?, presented_by = ?, presented_by_url = ? WHERE id = ?")
+      .run("All Ages", "Some Promoter", "https://past.example.test/", event.id);
 
     const body = await getTimeline(env);
     const card = (body.past || []).find((e) => e.slug === "past-door-policy");
@@ -143,5 +146,6 @@ describe("GET /api/events/timeline — card carries age restriction and presente
     expect(card).toBeDefined();
     expect(card.age_restriction).toBe("All Ages");
     expect(card.presented_by).toBe("Some Promoter");
+    expect(card.presented_by_url).toBe("https://past.example.test/");
   });
 });

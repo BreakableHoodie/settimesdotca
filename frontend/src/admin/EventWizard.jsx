@@ -286,22 +286,26 @@ function BandsStep({ eventData, onChange }) {
           </select>
 
           <div className="grid grid-cols-2 gap-3">
-            <input
-              type="time"
-              value={newBand.startTime}
-              onChange={e => setNewBand(prev => ({ ...prev, startTime: e.target.value }))}
-              aria-label="Start time"
-              className="min-h-[44px] px-3 py-2 rounded bg-bg-navy text-white border border-gray-600 focus:border-accent-500 focus:outline-hidden"
-              placeholder="Start time"
-            />
-            <input
-              type="time"
-              value={newBand.endTime}
-              onChange={e => setNewBand(prev => ({ ...prev, endTime: e.target.value }))}
-              aria-label="End time (optional)"
-              className="min-h-[44px] px-3 py-2 rounded bg-bg-navy text-white border border-gray-600 focus:border-accent-500 focus:outline-hidden"
-              placeholder="End time (optional)"
-            />
+            <label className="flex flex-col gap-1 text-sm text-gray-300">
+              Start time
+              <input
+                type="time"
+                value={newBand.startTime}
+                onChange={e => setNewBand(prev => ({ ...prev, startTime: e.target.value }))}
+                className="min-h-[44px] px-3 py-2 rounded bg-bg-navy text-white border border-gray-600 focus:border-accent-500 focus:outline-hidden"
+                placeholder="Start time"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm text-gray-300">
+              End time (optional)
+              <input
+                type="time"
+                value={newBand.endTime}
+                onChange={e => setNewBand(prev => ({ ...prev, endTime: e.target.value }))}
+                className="min-h-[44px] px-3 py-2 rounded bg-bg-navy text-white border border-gray-600 focus:border-accent-500 focus:outline-hidden"
+                placeholder="End time (optional)"
+              />
+            </label>
           </div>
 
           <input

@@ -769,7 +769,7 @@ function EventCard({
                     href={presenterHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline hover:text-text-secondary focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-500/70 rounded-xs"
+                    className="inline-flex min-h-[44px] items-center underline hover:text-text-secondary focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-500/70 rounded-xs"
                   >
                     {event.presented_by}
                   </a>

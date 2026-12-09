@@ -67,7 +67,7 @@
     "jest-axe": "^11.0.0",
     "jsdom": "^31.0.1",
     "node-addon-api": "^8.9.2",
-    "node-gyp": "^13.1.0",
+    "node-gyp": "^13.2.0",
     "postcss": "^8.5.33",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.2.2",

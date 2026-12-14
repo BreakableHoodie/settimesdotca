@@ -46,7 +46,8 @@ export default function EmbedPage() {
         if (controller.signal.aborted) {
           return
         }
-        console.error('Failed to load event:', err)
+        // An unknown slug is answered on screen; it is not a failure to log.
+        if (err?.status !== 404) console.error('Failed to load event:', err)
         setError(err.message)
       } finally {
         if (!controller.signal.aborted) {

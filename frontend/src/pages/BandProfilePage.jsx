@@ -239,7 +239,9 @@ export default function BandProfilePage() {
         }
       } catch (err) {
         if (!active) return
-        console.error('Failed to load band profile:', err)
+        // A 404 is the page working (it renders Not Found and sets noindex),
+        // not a failure: logging it put a red error in every dead-link visitor's console.
+        if (err?.status !== 404) console.error('Failed to load band profile:', err)
         setError(err instanceof Error ? err : new Error('Failed to load band profile'))
       } finally {
         // Nothing this load started is needed past here: an early stage-mates

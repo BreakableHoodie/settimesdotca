@@ -28,7 +28,6 @@ export const KNOWN_NOISY_FILES = new Set([
   'src/admin/components/__tests__/BandForm.test.jsx',
   'src/admin/components/__tests__/StepUpModal.test.jsx',
   'src/admin/components/__tests__/UserFormModal.copy.test.jsx',
-  'src/components/__tests__/EventTimeline.test.jsx',
   'src/pages/__tests__/BandProfilePage.test.jsx',
   'src/test/EmbedPage.test.jsx',
   'src/test/eventPageRefresh.test.jsx',

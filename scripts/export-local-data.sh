@@ -30,13 +30,15 @@ fi
 
 table_exists() {
   local table="$1"
-  sqlite3 "$DB_FILE" "SELECT name FROM sqlite_master WHERE type='table' AND name='$table';" | grep -q "$table"
+  # A here-string, not a pipe: under pipefail an early-exiting grep -q can
+  # SIGPIPE the writer and report a found match as a failure (SC2337).
+  grep -q "$table" <<<"$(sqlite3 "$DB_FILE" "SELECT name FROM sqlite_master WHERE type='table' AND name='$table';")"
 }
 
 column_exists() {
   local table="$1"
   local column="$2"
-  sqlite3 "$DB_FILE" "PRAGMA table_info($table);" | awk -F'|' '{print $2}' | grep -qx "$column"
+  grep -qx "$column" <<<"$(sqlite3 "$DB_FILE" "PRAGMA table_info($table);" | awk -F'|' '{print $2}')"
 }
 
 TABLES=("venues" "band_profiles" "events" "performances")

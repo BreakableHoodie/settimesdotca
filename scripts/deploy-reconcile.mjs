@@ -58,6 +58,12 @@ function realDeps(repository) {
     log(message) {
       process.stderr.write(`[deploy-reconcile] ${message}\n`);
     },
+    // A workflow command, so it is a dependency like log: written straight to
+    // stderr from main(), a unit test's warn case became a real "edge suite
+    // failed" annotation on every CI run.
+    annotate(message) {
+      process.stderr.write(`::warning::${message}\n`);
+    },
   };
 }
 
@@ -152,7 +158,7 @@ export function main(argv, deps) {
       }
     }
     if (decision.action === "warn") {
-      process.stderr.write(`::warning::${decision.reason}\n`);
+      runtime.annotate(decision.reason);
     }
     return 0;
   } catch (err) {

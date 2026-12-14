@@ -186,10 +186,12 @@ describe("main", () => {
       dispatch: () => calls.push("dispatch"),
       dispatchEdge: () => calls.push("dispatch-edge"),
       log: (message) => calls.push(message),
+      annotate: (message) => calls.push(`annotate: ${message}`),
     });
     expect(code).toBe(0);
     expect(calls).not.toContain("dispatch");
     expect(calls).toContain("warn: edge suite failed: edge-url");
+    expect(calls).toContain("annotate: edge suite failed: edge-url");
   });
 
   it("does not dispatch when main moved between the decision and the dispatch", () => {

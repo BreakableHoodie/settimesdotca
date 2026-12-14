@@ -70,7 +70,8 @@ describe('BandProfilePage page views (#1265)', () => {
   })
 
   it('records no page view for a slug that does not resolve', async () => {
-    fetchPublicJson.mockRejectedValue(new Error('Band not found'))
+    // fetchPublicJson attaches the HTTP status, as the API answers an unknown slug.
+    fetchPublicJson.mockRejectedValue(Object.assign(new Error('Band not found'), { status: 404 }))
     renderAt('/band/nobody-by-this-name')
     await waitFor(() => expect(fetchPublicJson).toHaveBeenCalled())
     await new Promise(r => setTimeout(r, 50))

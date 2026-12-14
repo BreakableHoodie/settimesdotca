@@ -107,12 +107,21 @@ that it still returns 200.
 
 **Script size is a build check, not a Lighthouse score.** Vite's
 `chunkSizeWarningLimit` only warns. `scripts/check-bundle-size.mjs` (run by
-`make build`, so `make gate` and E2E builds) gzips the module script named in
-`dist/index.html` and fails above `ENTRY_GZIP_BUDGET_BYTES` (134,000 B). Measured
-2026-11-27: 121,703 B (gzip level 9; Vite's report says 123.2 kB). A size is
-deterministic, so unlike a score the budget may come from a local build; it is
-about 10% headroom. `scripts/__tests__/checkBundleSize.test.js` runs the CLI on
-a bloated entry and on an index.html with no module script, and both exit 1.
+`make build`, so `make gate` and E2E builds, and since 2026-12-14 by the deploy
+workflow's build job) gzips the **initial JS**: the module script named in
+`dist/index.html` plus every `modulepreload` it lists, and fails above
+`INITIAL_JS_GZIP_BUDGET_BYTES` (154,000 B, about 10% over the 2026-12-14
+measurement of 140,330 B, gzip level 9). A size is deterministic, so unlike a
+score the budget may come from a local build.
+
+It measured the entry chunk alone until 2026-12-14, against 134,000 B (set from
+121,703 B on 2026-11-27). Vite 8.4 (#1574) then folded the preloaded shared
+chunks into the entry: the entry grew to 140,284 B while initial JS fell from
+142,656 B in 8 files to 140,330 B in 1, so the old check failed a build that had
+got smaller. Because no workflow ran it, #1574 merged green and only a local
+`make gate` noticed. `scripts/__tests__/checkBundleSize.test.js` pins that a
+shared chunk counts the same preloaded or folded in, and runs the CLI on bloated
+initial JS and on an index.html with no module script (both exit 1).
 
 ## Layout shift while data loads (2026-11-28)
 

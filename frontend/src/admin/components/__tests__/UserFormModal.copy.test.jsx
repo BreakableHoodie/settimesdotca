@@ -19,9 +19,9 @@ const clickCopy = () => fireEvent.click(screen.getByRole('button', { name: /copy
 describe('UserFormModal invite-link copy', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('copies through the shared helper rather than the raw clipboard API', () => {
+  it('copies through the shared helper rather than the raw clipboard API', async () => {
     render(<UserFormModal {...props} />)
-    clickCopy()
+    await act(async () => clickCopy())
     expect(copyToClipboard).toHaveBeenCalledWith(props.inviteUrl)
   })
 

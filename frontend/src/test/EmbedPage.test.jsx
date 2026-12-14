@@ -44,12 +44,7 @@ describe('EmbedPage', () => {
 
   it('shows loading state initially when slug is present', async () => {
     useParams.mockReturnValue({ slug: 'my-fest-2026' })
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: { get: () => 'application/json' },
-      json: async () => ({ bands: [] }),
-    })
+    global.fetch = vi.fn().mockReturnValue(new Promise(() => {}))
 
     render(<EmbedPage />)
     // Loading text should appear initially

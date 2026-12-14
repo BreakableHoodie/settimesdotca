@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import BandForm from '../BandForm'
 
@@ -56,15 +56,17 @@ function submittedFields(onSubmit) {
 }
 
 describe('BandForm', () => {
-  it('requires schedule controls when an event is selected, but not in global view', () => {
+  it('requires schedule controls when an event is selected, but not in global view', async () => {
     renderForm({ event_id: '12' })
     expect(screen.getByLabelText(/Start Time/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Duration \(minutes\)/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Loading description editor')).not.toBeInTheDocument())
 
     cleanup()
     renderForm({ event_id: '12' }, { globalView: true })
     expect(screen.queryByLabelText(/Start Time/)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/Duration \(minutes\)/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Loading description editor')).not.toBeInTheDocument())
   })
 
   it('submits new profile fields while omitting unrendered schedule fields', () => {

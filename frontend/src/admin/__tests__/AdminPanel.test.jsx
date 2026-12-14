@@ -273,11 +273,11 @@ describe('AdminPanel', () => {
     renderPanel()
     await screen.findByText('Events tab (4)')
 
-    window.dispatchEvent(new CustomEvent('filterVenue', { detail: { venueId: 42 } }))
+    await act(async () => window.dispatchEvent(new CustomEvent('filterVenue', { detail: { venueId: 42 } })))
     expect(await screen.findByText('Venues tab')).toBeInTheDocument()
     expect(sessionStorage.getItem('filterVenueId')).toBe('42')
 
-    window.dispatchEvent(new CustomEvent('filterBand', { detail: { bandName: 'Alpha Wolves' } }))
+    await act(async () => window.dispatchEvent(new CustomEvent('filterBand', { detail: { bandName: 'Alpha Wolves' } })))
     expect(await screen.findByText('Roster tab')).toBeInTheDocument()
     expect(sessionStorage.getItem('filterBandName')).toBe('Alpha Wolves')
   })

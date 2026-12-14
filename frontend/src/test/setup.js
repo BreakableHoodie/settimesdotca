@@ -1,14 +1,7 @@
 import '@testing-library/jest-dom'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeEach, expect } from 'vitest'
-import {
-  KNOWN_NOISY_FILES,
-  isNoise,
-  consoleText,
-  noiseFailure,
-  relativeTestPath,
-  staleEntryFailure,
-} from './consoleNoiseGuard.js'
+import { isNoise, consoleText, noiseFailure } from './consoleNoiseGuard.js'
 
 // Cleanup after each test
 afterEach(() => {
@@ -20,12 +13,8 @@ afterEach(() => {
 // of it see every call as before.
 const originalConsoleError = console.error
 let noiseThisTest = []
-let fileHadNoise = false
 console.error = (...args) => {
-  if (isNoise(args)) {
-    noiseThisTest.push(consoleText(args))
-    fileHadNoise = true
-  }
+  if (isNoise(args)) noiseThisTest.push(consoleText(args))
   return originalConsoleError(...args)
 }
 
@@ -33,21 +22,16 @@ console.error = (...args) => {
 // tests would be discarded unchecked. afterEach clears what it has checked,
 // so anything pending is attributed to the next test, or caught by afterAll.
 afterEach(() => {
-  const { testPath, currentTestName } = expect.getState()
   const messages = noiseThisTest
   noiseThisTest = []
-  if (messages.length > 0 && !KNOWN_NOISY_FILES.has(relativeTestPath(testPath))) {
-    throw noiseFailure(currentTestName, messages)
-  }
+  if (messages.length > 0) throw noiseFailure(expect.getState().currentTestName, messages)
 })
 
 afterAll(() => {
-  const file = relativeTestPath(expect.getState().testPath)
-  // A signal after the file's last test still counts against the file.
-  if (noiseThisTest.length > 0 && !KNOWN_NOISY_FILES.has(file)) {
-    throw noiseFailure(`${file} (after its last test)`, noiseThisTest)
+  // A signal after the file's last test still fails the file.
+  if (noiseThisTest.length > 0) {
+    throw noiseFailure(`${expect.getState().testPath} (after its last test)`, noiseThisTest)
   }
-  if (KNOWN_NOISY_FILES.has(file) && !fileHadNoise) throw staleEntryFailure(file)
 })
 
 const createStorageMock = () => {

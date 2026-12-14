@@ -53,7 +53,7 @@ describe('StepUpModal (#1324)', () => {
     const outcome = raisePrompt()
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Authentication code'), { target: { value: ' 123456 ' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' })))
 
     await expect(outcome).resolves.toBe(true)
     expect(mfaApi.stepUp).toHaveBeenCalledWith('123456')
@@ -68,7 +68,7 @@ describe('StepUpModal (#1324)', () => {
     outcome.then(settled)
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Authentication code'), { target: { value: '000000' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' })))
 
     expect(await within(dialog).findByText('Invalid authentication code')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -83,7 +83,7 @@ describe('StepUpModal (#1324)', () => {
     raisePrompt()
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Authentication code'), { target: { value: '123456' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' })))
 
     expect(await within(dialog).findByText(message)).toBeInTheDocument()
   })
@@ -127,15 +127,15 @@ describe('StepUpModal (#1324)', () => {
     outcome.then(settled)
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Authentication code'), { target: { value: '123456' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' })))
     await waitFor(() => expect(mfaApi.stepUp).toHaveBeenCalled())
 
-    fireEvent.keyDown(document, { key: 'Escape' })
+    await act(async () => fireEvent.keyDown(document, { key: 'Escape' }))
     await Promise.resolve()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(settled).not.toHaveBeenCalled()
 
-    finish({ success: true })
+    await act(async () => finish({ success: true }))
     await expect(outcome).resolves.toBe(true)
   })
 

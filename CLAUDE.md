@@ -625,7 +625,7 @@ cd frontend && npm test
 
 ### Test console noise fails the test (#1577)
 
-`frontend/src/test/setup.js` fails any test that leaves React's `not wrapped in act(` warning or an `Unexpected fetch URL` (a fetch mock that did not answer) in `console.error`; deliberate failure-path logs stay allowed. Files that offended when it landed are listed in `KNOWN_NOISY_FILES` (`src/test/consoleNoiseGuard.js`): the list only shrinks, and a listed file that stops offending fails until removed. Never add an entry; fix the test. **Inside an agent session vitest hides passing tests' console output** (it detects `AI_AGENT`/`CLAUDECODE`), so read warnings locally with `--reporter=default`; the guard fails regardless of reporter.
+`frontend/src/test/setup.js` fails any test that leaves React's `not wrapped in act(` warning or an `Unexpected fetch URL` (a fetch mock that did not answer) in `console.error`; deliberate failure-path logs stay allowed. There is no allowlist: the 13 files that offended when it landed were all fixed (#1585, #1586, and the PR that emptied the list), so any signal in any test fails. Fix the test; never silence it by mocking `console.error`. **Inside an agent session vitest hides passing tests' console output** (it detects `AI_AGENT`/`CLAUDECODE`), so read warnings locally with `--reporter=default`; the guard fails regardless of reporter.
 
 ### E2E tests
 

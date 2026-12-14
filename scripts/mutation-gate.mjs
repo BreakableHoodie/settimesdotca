@@ -2703,6 +2703,26 @@ export const MUTATIONS = [
     replace: "setCount: venue.bands.length",
     tests: ["src/pages/__tests__/EventRecapPage.afterMidnightCancelled.test.jsx"],
   },
+  {
+    id: "fe-console-noise-unmocked-fetch",
+    invariant:
+      "CLAUDE.md 'Test console noise fails the test' \u2014 an unmocked fetch URL logged by a component fails its test (#1577)",
+    stack: "frontend",
+    file: "src/test/consoleNoiseGuard.js",
+    find: "export const NOISE_PATTERNS = [/not wrapped in act\\(/, /Unexpected fetch URL/]",
+    replace: "export const NOISE_PATTERNS = [/not wrapped in act\\(/]",
+    tests: ["src/test/__tests__/consoleNoiseGuard.test.js"],
+  },
+  {
+    id: "fe-console-noise-reads-logged-errors",
+    invariant:
+      "CLAUDE.md 'Test console noise fails the test' \u2014 the guard reads an Error logged as a later argument by its message (#1577)",
+    stack: "frontend",
+    file: "src/test/consoleNoiseGuard.js",
+    find: "const parts = args.map(arg => (arg instanceof Error ? arg.message : String(arg)))",
+    replace: "const parts = args.map(arg => String(arg).split(':')[0])",
+    tests: ["src/test/__tests__/consoleNoiseGuard.test.js"],
+  },
 ];
 
 // ============================================================================

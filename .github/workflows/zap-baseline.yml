@@ -97,6 +97,16 @@ jobs:
           # Rules file for tuning alerts
           rules_file_name: ".zap/rules.tsv"
 
+      # The action exits green even when zap-baseline.py crashes before
+      # scanning (a non-integer rule id did that on every run until 2026-12),
+      # so a missing report is the only signal that no scan happened.
+      - name: Fail if ZAP produced no report
+        run: |
+          if [ ! -s report_json.json ]; then
+            echo "::error::ZAP wrote no report_json.json: the scan did not run. See the ZAP Baseline Scan step's log."
+            exit 1
+          fi
+
       - name: Upload ZAP Report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -106,4 +116,5 @@ jobs:
             report_*.html
             report_*.json
             report_*.md
+          if-no-files-found: error
           retention-days: 30

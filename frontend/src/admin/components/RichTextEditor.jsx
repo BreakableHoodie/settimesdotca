@@ -1,9 +1,7 @@
 import { useEffect, useCallback } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import Underline from '@tiptap/extension-underline'
-import Link from '@tiptap/extension-link'
-import Placeholder from '@tiptap/extension-placeholder'
+import { Placeholder } from '@tiptap/extensions'
 import DOMPurify from 'dompurify'
 import { Bold, Italic, Underline as UnderlineIcon, List, ListOrdered, Link as LinkIcon, Eraser } from 'lucide-react'
 import './RichTextEditor.css'
@@ -48,11 +46,14 @@ export default function RichTextEditor({
         codeBlock: false,
         horizontalRule: false,
         strike: false,
-      }),
-      Underline,
-      Link.configure({
-        openOnClick: false,
-        HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' },
+        // tiptap v3's StarterKit already includes Link and Underline. Adding
+        // them again as separate extensions registered each twice (tiptap
+        // warned "Duplicate extension names") and left StarterKit's own Link,
+        // with openOnClick: true, live beside this one. Configure them here.
+        link: {
+          openOnClick: false,
+          HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' },
+        },
       }),
       Placeholder.configure({ placeholder }),
     ],

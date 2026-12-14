@@ -29,10 +29,9 @@ console.error = (...args) => {
   return originalConsoleError(...args)
 }
 
-beforeEach(() => {
-  noiseThisTest = []
-})
-
+// No reset before each test: a signal logged in a beforeAll hook or between
+// tests would be discarded unchecked. afterEach clears what it has checked,
+// so anything pending is attributed to the next test, or caught by afterAll.
 afterEach(() => {
   const { testPath, currentTestName } = expect.getState()
   const messages = noiseThisTest

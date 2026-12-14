@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -150,7 +150,7 @@ describe('App schedule refresh (#1081)', () => {
     await findAlphaToggle()
     expect(scheduleCallCount()).toBe(1)
 
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
 
     await waitFor(() => {
       expect(scheduleCallCount()).toBeGreaterThanOrEqual(2)
@@ -171,7 +171,7 @@ describe('App schedule refresh (#1081)', () => {
     renderApp()
     await findAlphaToggle()
 
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
 
     // The toggle button disappears for a cancelled set (BandCard.jsx) --
     // wait for that first so the assertions below run against the
@@ -195,7 +195,7 @@ describe('App schedule refresh (#1081)', () => {
     await findAlphaToggle()
     expect(scheduleCallCount()).toBe(1)
 
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
 
     expect(scheduleCallCount()).toBe(1)
   })
@@ -225,7 +225,7 @@ describe('App schedule refresh (#1081)', () => {
     renderApp()
     await findAlphaToggle()
 
-    await vi.advanceTimersByTimeAsync(61000)
+    await act(() => vi.advanceTimersByTimeAsync(61000))
 
     await waitFor(() => {
       expect(scheduleCallCount).toBeGreaterThanOrEqual(2)
@@ -272,7 +272,7 @@ describe('App schedule refresh (#1081)', () => {
     renderApp()
 
     // The poll fires and wins while the mount fetch is still outstanding.
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
     await waitFor(() => {
       expect(screen.getByRole('group', { name: 'Alpha Wolves at Venue A' })).toBeInTheDocument()
     })
@@ -287,9 +287,9 @@ describe('App schedule refresh (#1081)', () => {
     // version of this test passed with the guard REMOVED -- it asserted before
     // the stale write could land, so it proved nothing. Verified by mutation:
     // with this flushing, deleting either guard turns this test red.
-    await vi.advanceTimersByTimeAsync(1000)
+    await act(() => vi.advanceTimersByTimeAsync(1000))
     await new Promise(resolve => setTimeout(resolve, 0))
-    await vi.advanceTimersByTimeAsync(1000)
+    await act(() => vi.advanceTimersByTimeAsync(1000))
 
     // It must be discarded: the set stays cancelled, and the toggle stays gone.
     expect(
@@ -332,14 +332,14 @@ describe('App schedule refresh (#1081)', () => {
     renderApp()
 
     // The poll lands first and fills the page.
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
     await findAlphaToggle()
 
     // Now the stale mount fetch finally fails.
     releaseInitial()
-    await vi.advanceTimersByTimeAsync(1000)
+    await act(() => vi.advanceTimersByTimeAsync(1000))
     await new Promise(resolve => setTimeout(resolve, 0))
-    await vi.advanceTimersByTimeAsync(1000)
+    await act(() => vi.advanceTimersByTimeAsync(1000))
 
     // The working schedule survives, and no error card took its place.
     expect(screen.getByRole('button', { name: 'Add Alpha Wolves to my route' })).toBeInTheDocument()
@@ -373,9 +373,9 @@ describe('App schedule refresh (#1081)', () => {
     )
 
     renderApp()
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
     await new Promise(resolve => setTimeout(resolve, 0))
-    await vi.advanceTimersByTimeAsync(1000)
+    await act(() => vi.advanceTimersByTimeAsync(1000))
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Oops! Something went wrong' })).toBeInTheDocument()
@@ -392,12 +392,16 @@ describe('App schedule refresh (#1081)', () => {
     // Leave the tab -- no fetch, and confirms the handler distinguishes
     // hidden from visible rather than refetching on every change.
     setVisibility('hidden')
-    document.dispatchEvent(new Event('visibilitychange'))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
     expect(scheduleCallCount()).toBe(1)
 
     // Return to it.
     setVisibility('visible')
-    document.dispatchEvent(new Event('visibilitychange'))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
 
     await waitFor(() => {
       expect(scheduleCallCount()).toBeGreaterThanOrEqual(2)

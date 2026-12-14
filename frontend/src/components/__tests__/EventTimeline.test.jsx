@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -16,6 +16,9 @@ import { POLL_OFF_SEASON_MS } from '../../utils/timelinePoll'
 // fixtures. Scoped deliberately: raising the global default would hide a real
 // regression anywhere else in the suite (#868).
 const DETAILS_RENDER_TIMEOUT = 5000
+
+// A live edition's card loads its details; the poll tests answer with none (#1577).
+const EMPTY_DETAILS = { venues: [], bands: [], band_count: 0, venue_count: 0 }
 
 function jsonResponse(data) {
   return {
@@ -1483,6 +1486,7 @@ describe('EventTimeline empty lineup and between-seasons states', () => {
           fetchCount += 1
           return Promise.resolve(jsonResponse(live))
         }
+        if (url === '/api/events/9/details') return Promise.resolve(jsonResponse(EMPTY_DETAILS))
         return Promise.reject(new Error(`Unexpected fetch URL: ${url}`))
       })
     )
@@ -1492,7 +1496,7 @@ describe('EventTimeline empty lineup and between-seasons states', () => {
       </MemoryRouter>
     )
     await waitFor(() => expect(fetchCount).toBe(1))
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
     await waitFor(() => expect(fetchCount).toBe(2))
   })
 
@@ -1525,6 +1529,7 @@ describe('EventTimeline empty lineup and between-seasons states', () => {
             )
           )
         }
+        if (url === '/api/events/9/details') return Promise.resolve(jsonResponse(EMPTY_DETAILS))
         return Promise.reject(new Error(`Unexpected fetch URL: ${url}`))
       })
     )
@@ -1538,13 +1543,17 @@ describe('EventTimeline empty lineup and between-seasons states', () => {
     await waitFor(() => expect(fetchCount).toBe(1))
 
     visibility = 'hidden'
-    document.dispatchEvent(new Event('visibilitychange'))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
     live = true
     visibility = 'visible'
-    document.dispatchEvent(new Event('visibilitychange'))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
     await waitFor(() => expect(fetchCount).toBe(2))
 
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
     await waitFor(() => expect(fetchCount).toBe(3))
   })
 
@@ -1567,6 +1576,7 @@ describe('EventTimeline empty lineup and between-seasons states', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(url => {
+        if (url === '/api/events/9/details') return Promise.resolve(jsonResponse(EMPTY_DETAILS))
         if (!url.startsWith('/api/events/timeline')) return Promise.reject(new Error(`Unexpected fetch URL: ${url}`))
         fetchCount += 1
         if (fetchCount === 1) {
@@ -1585,14 +1595,16 @@ describe('EventTimeline empty lineup and between-seasons states', () => {
       </MemoryRouter>
     )
     await waitFor(() => expect(fetchCount).toBe(1))
-    document.dispatchEvent(new Event('visibilitychange'))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
     await waitFor(() => expect(fetchCount).toBe(2))
 
     // The stale "between seasons" answer lands last and must not win.
     releaseFirst()
     expect(await screen.findByText('Live Fest')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /show history|hide history/i })).not.toBeInTheDocument()
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
     await waitFor(() => expect(fetchCount).toBe(3))
   })
 
@@ -1650,10 +1662,10 @@ describe('EventTimeline empty lineup and between-seasons states', () => {
     expect(screen.queryByText('Long Weekend Band Crawl Vol 17')).not.toBeInTheDocument()
 
     // Between seasons the poll is slow (#1412): nothing at the live minute...
-    await vi.advanceTimersByTimeAsync(60000)
+    await act(() => vi.advanceTimersByTimeAsync(60000))
     expect(fetchCount).toBe(1)
     // ...then the off-season poll. It must fetch a genuinely new payload.
-    await vi.advanceTimersByTimeAsync(POLL_OFF_SEASON_MS - 60000)
+    await act(() => vi.advanceTimersByTimeAsync(POLL_OFF_SEASON_MS - 60000))
     await waitFor(() => expect(fetchCount).toBeGreaterThan(1))
 
     // ...but the collapse must survive it: still "Show history", and no past

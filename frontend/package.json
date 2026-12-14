@@ -90,7 +90,7 @@
       "path-to-regexp": "0.1.13"
     },
     "lighthouse": {
-      "ws": "7.5.11"
+      "ws": "7.5.14"
     },
     "@babel/core": "7.29.6",
     "@puppeteer/browsers": "3.2.0",

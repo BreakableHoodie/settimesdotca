@@ -111,6 +111,12 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      # `make build` runs this locally; until 2026-12-14 nothing ran it in CI,
+      # so a budget breach could merge with every check green (#1574 did).
+      - name: Check initial JS size budget
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
+        run: node scripts/check-bundle-size.mjs
+
       - name: Upload frontend build artifact
         if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

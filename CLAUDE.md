@@ -623,6 +623,10 @@ Runs locally in a few seconds, Apple Silicon included; prefer it over waiting on
 cd frontend && npm test
 ```
 
+### Test console noise fails the test (#1577)
+
+`frontend/src/test/setup.js` fails any test that leaves React's `not wrapped in act(` warning or an `Unexpected fetch URL` (a fetch mock that did not answer) in `console.error`; deliberate failure-path logs stay allowed. Files that offended when it landed are listed in `KNOWN_NOISY_FILES` (`src/test/consoleNoiseGuard.js`): the list only shrinks, and a listed file that stops offending fails until removed. Never add an entry; fix the test. **Inside an agent session vitest hides passing tests' console output** (it detects `AI_AGENT`/`CLAUDECODE`), so read warnings locally with `--reporter=default`; the guard fails regardless of reporter.
+
 ### E2E tests
 
 ```bash

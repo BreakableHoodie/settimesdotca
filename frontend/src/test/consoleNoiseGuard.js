@@ -31,7 +31,6 @@ export const KNOWN_NOISY_FILES = new Set([
   'src/components/__tests__/EventTimeline.test.jsx',
   'src/pages/__tests__/BandProfilePage.test.jsx',
   'src/test/EmbedPage.test.jsx',
-  'src/test/a11y.test.jsx',
   'src/test/eventPageRefresh.test.jsx',
 ])
 

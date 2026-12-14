@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it, vi } from 'vitest'
@@ -65,9 +65,16 @@ global.fetch = vi.fn(() =>
   })
 )
 
+// Waits for the loaded lineup itself, not a fixed delay: a 100 ms sleep let the
+// lazily loaded chunk finish inside the window on one machine and outside it on
+// another, so React's "suspended resource ... not wrapped in act" warning came
+// and went with machine speed (#1577). findByRole retries inside act(). The
+// band name is no marker: the mock's set is in the past, and finished sets are
+// hidden.
 const waitForAppToSettle = async () => {
+  await screen.findByRole('heading', { name: 'Full lineup' }, { timeout: 5000 })
   await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 100))
+    await new Promise(resolve => setTimeout(resolve, 0))
   })
 }
 

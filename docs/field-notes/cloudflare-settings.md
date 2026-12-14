@@ -44,9 +44,11 @@ you where to go:
   subscriptions) from their own servers would get a challenge page and stop
   updating with no error anyone sees, and the post-deploy and hourly
   site-health probes would fail. Abuse is handled per route by the app's own
-  rate limits. If bot filtering is ever wanted, use Super Bot Fight Mode or a
-  WAF rule that can exempt `/api/feeds/*` and the probes, never plain Bot Fight
-  Mode. The deploy smoke checks and the ZAP scan still call
+  rate limits. If bot filtering is ever wanted, use Super Bot Fight Mode
+  together with a WAF custom rule whose action is Skip (Super Bot Fight Mode)
+  for `/api/feeds/*` and the probes, or a WAF rule that exempts them; never
+  plain Bot Fight Mode, and never Super Bot Fight Mode without that skip rule,
+  which fails the same silent way. The deploy smoke checks and the ZAP scan still call
   `xiaotianxt/bypass-cloudflare-for-github-action` with
   `disable_bot_fight_mode: true`; with the setting off that step reads `false`
   and restores `false`, a no-op kept so the workflows survive the setting

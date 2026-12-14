@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import LineupTab from '../LineupTab'
 import LoadError from '../components/LoadError'
@@ -347,8 +347,8 @@ describe('LineupTab — load failure across events and races (#1323)', () => {
     expect(within(table).getByText('Event38 Act')).toBeInTheDocument()
     const loadsBefore = bandsApi.getByEvent.mock.calls.length
 
-    finishSaveA({ success: true })
-    await new Promise(res => setTimeout(res, 20))
+    await act(async () => finishSaveA({ success: true }))
+    await waitFor(() => expect(within(screen.getByRole('table')).getByText('Event38 Act')).toBeInTheDocument())
 
     expect(bandsApi.getByEvent.mock.calls.slice(loadsBefore)).toEqual([])
     expect(screen.queryByText('Event37 Act')).toBeNull()

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -317,7 +317,7 @@ describe('BandProfilePage — stage-mates', () => {
       })
 
       renderPage('206')
-      await vi.advanceTimersByTimeAsync(1100)
+      await act(async () => vi.advanceTimersByTimeAsync(1100))
       await screen.findByRole('heading', { level: 1, name: 'ALL' })
       expect(screen.queryByRole('region', { name: /shared a bill with/i })).not.toBeInTheDocument()
       expect(signal?.aborted).toBe(true)

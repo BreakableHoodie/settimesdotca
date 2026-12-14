@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { statSync } from 'node:fs'
-import { join } from 'node:path'
-import { KNOWN_NOISY_FILES, consoleText, isNoise, relativeTestPath } from '../consoleNoiseGuard.js'
+import { consoleText, isNoise } from '../consoleNoiseGuard.js'
 
-// The guard's wiring (setup.js failing a test, and a stale list entry failing
-// its file) was proven by breaking it, see #1577. These pin the matching.
+// The guard's wiring (setup.js failing the test) was proven by breaking it,
+// see #1577. These pin the matching.
 describe('console noise guard (#1577)', () => {
   it("matches React's act warning, with its %s argument filled in", () => {
     const args = ['An update to %s inside a test was not wrapped in act(...).', 'LineupTab']
@@ -25,16 +23,5 @@ describe('console noise guard (#1577)', () => {
   it('leaves deliberate failure-path logs alone', () => {
     expect(isNoise(['boom'])).toBe(false)
     expect(isNoise(['Failed to load band profile:', new Error('simulated failure')])).toBe(false)
-  })
-
-  it('maps an absolute test path to the repo-relative spelling the list uses', () => {
-    expect(relativeTestPath('/home/runner/work/x/x/frontend/src/test/a11y.test.jsx')).toBe('src/test/a11y.test.jsx')
-  })
-
-  it('lists only test files that exist, so a renamed file cannot hide in the list', () => {
-    const frontendRoot = join(import.meta.dirname, '..', '..', '..')
-    for (const file of KNOWN_NOISY_FILES) {
-      expect(statSync(join(frontendRoot, file)).isFile(), file).toBe(true)
-    }
   })
 })

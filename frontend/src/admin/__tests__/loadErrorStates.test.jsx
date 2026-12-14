@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import UserManagement from '../UserManagement'
 import VenuesTab from '../VenuesTab'
@@ -45,7 +45,7 @@ describe('UserManagement — load failure (#1323)', () => {
     expect(screen.queryByText(/No users found/)).toBeNull()
     expect(usersApi.getAll).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await act(async () => fireEvent.click(within(alert).getByRole('button', { name: 'Retry' })))
 
     await waitFor(() => expect(usersApi.getAll).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
@@ -88,7 +88,7 @@ describe('VenuesTab — load failure (#1323)', () => {
 })
 
 describe('EventsTab — load failure reported by its parent (#1323)', () => {
-  it('shows an error, never "No events yet", and Retry calls the parent reload', () => {
+  it('shows an error, never "No events yet", and Retry calls the parent reload', async () => {
     const onEventsChange = vi.fn()
     render(<EventsTab events={[]} loadError onEventsChange={onEventsChange} showToast={vi.fn()} />)
 
@@ -96,7 +96,7 @@ describe('EventsTab — load failure reported by its parent (#1323)', () => {
     expect(within(alert).getByText("Couldn't load events.")).toBeInTheDocument()
     expect(screen.queryByText(/No events yet/)).toBeNull()
 
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await act(async () => fireEvent.click(within(alert).getByRole('button', { name: 'Retry' })))
     expect(onEventsChange).toHaveBeenCalledTimes(1)
   })
 
@@ -130,7 +130,7 @@ describe('MetricsDashboard — load failure (#1323)', () => {
     expect(within(alert).getByText("Couldn't load metrics.")).toBeInTheDocument()
     expect(screen.queryByText('Event Metrics')).toBeNull()
 
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await act(async () => fireEvent.click(within(alert).getByRole('button', { name: 'Retry' })))
 
     await waitFor(() => expect(eventsApi.getMetrics).toHaveBeenCalledTimes(2))
     expect(await screen.findByText('Event Metrics')).toBeInTheDocument()
@@ -139,7 +139,7 @@ describe('MetricsDashboard — load failure (#1323)', () => {
 })
 
 describe('ArtistPicker — roster load failure (#1323)', () => {
-  it('shows an error with Retry, not "No artist found" or the Create prompt, even with a query typed', () => {
+  it('shows an error with Retry, not "No artist found" or the Create prompt, even with a query typed', async () => {
     const onRetry = vi.fn()
     render(
       <ArtistPicker
@@ -151,13 +151,15 @@ describe('ArtistPicker — roster load failure (#1323)', () => {
         onCancel={vi.fn()}
       />
     )
-    fireEvent.change(screen.getByPlaceholderText('Search for an artist...'), { target: { value: 'Zed' } })
+    await act(async () =>
+      fireEvent.change(screen.getByPlaceholderText('Search for an artist...'), { target: { value: 'Zed' } })
+    )
 
     const alert = screen.getByRole('alert')
     expect(within(alert).getByText("Couldn't load the roster.")).toBeInTheDocument()
     expect(screen.queryByText(/No artist found named/)).toBeNull()
 
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await act(async () => fireEvent.click(within(alert).getByRole('button', { name: 'Retry' })))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import RosterTab from '../RosterTab'
 
@@ -711,12 +711,12 @@ describe('RosterTab — bulk actions scope to visible rows (#711)', () => {
     // mobile card list's select-all is named "Select all", so this is
     // unambiguous.
     const selectAllCheckbox = screen.getByRole('checkbox', { name: 'Select all visible artists' })
-    fireEvent.click(selectAllCheckbox)
+    await act(async () => fireEvent.click(selectAllCheckbox))
     expect(screen.getAllByText(/3 selected/)).toBeDefined()
 
     // Apply Links filter: "No links at all" → hides BAND_B (has Instagram)
-    fireEvent.click(screen.getByLabelText('Filter by Links'))
-    fireEvent.click(screen.getByLabelText('No links at all — 2 artists'))
+    await act(async () => fireEvent.click(screen.getByLabelText('Filter by Links')))
+    await act(async () => fireEvent.click(screen.getByLabelText('No links at all — 2 artists')))
 
     // Table narrows to Band A and Band C
     expect(screen.getAllByText('Band A').length).toBeGreaterThan(0)
@@ -728,10 +728,10 @@ describe('RosterTab — bulk actions scope to visible rows (#711)', () => {
 
     // Select Delete action from the dropdown
     const selectEl = screen.getByRole('combobox')
-    fireEvent.change(selectEl, { target: { value: 'delete' } })
+    await act(async () => fireEvent.change(selectEl, { target: { value: 'delete' } }))
 
     // Click Apply button
-    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Apply' })))
 
     // Confirm was called with visible count (2), not total (3)
     expect(confirmSpy).toHaveBeenCalledWith('Delete 2 artists?')

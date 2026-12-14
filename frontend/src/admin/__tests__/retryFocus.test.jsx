@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import UserManagement from '../UserManagement'
@@ -38,7 +38,7 @@ async function focusAndRetry(region) {
   const button = within(region).getByRole('button', { name: 'Retry' })
   button.focus()
   expect(document.activeElement).toBe(button)
-  fireEvent.click(button)
+  await act(async () => fireEvent.click(button))
 }
 
 async function expectFocusedRegion(name, statusText) {

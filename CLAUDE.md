@@ -899,7 +899,7 @@ Most of this is Cloudflare-side state that can be silently undone, with nothing 
 
 | layer                    | where you change it                                                                 | items                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| **Zone settings**        | Cloudflare dashboard / API, zone `settimes.ca` (`77e5bb9ef071b25b9cb65885ed4b38e1`) | Rocket Loader, the `www` → apex redirect rule, SSL mode, minimum TLS                         |
+| **Zone settings**        | Cloudflare dashboard / API, zone `settimes.ca` (`77e5bb9ef071b25b9cb65885ed4b38e1`) | Rocket Loader, Bot Fight Mode, the `www` → apex redirect rule, SSL mode, minimum TLS         |
 | **DNS records**          | same zone, DNS tab                                                                  | the DMARC record                                                                             |
 | **Pages project** config | Cloudflare Pages project `settimesdotca`                                            | environment variables                                                                        |
 | **Account** resources    | Cloudflare account                                                                  | D1 databases                                                                                 |
@@ -908,6 +908,7 @@ Most of this is Cloudflare-side state that can be silently undone, with nothing 
 - **Preview deployments bind only the scratch D1** via `[env.preview]` in `wrangler.toml`; without it previews inherit production D1 and R2. Never bind a production resource there (`scripts/__tests__/previewBindings.test.js`).
 - **`www` → apex is a zone _dynamic_ 301** preserving path and query (#984); a static redirect would send every deep path to `/`. Keep `www` as a Pages custom domain, or old links become TLS errors. `/` emits no raw-HTML canonical, so if `www` stops redirecting the duplicate-host problem returns.
 - **SSL/TLS is Full (strict), minimum TLS 1.2.**
+- **Bot Fight Mode is OFF by decision** (2026-12-14): it cannot exempt the iCal feed, so calendar services would silently stop updating. Want bot filtering? Super Bot Fight Mode or a WAF rule that exempts `/api/feeds/*` and the probes.
 - **HSTS is served from `frontend/public/_headers`**; do not also enable the zone toggle.
 - **DMARC** is `p=quarantine` with relaxed alignment, because iCloud (human mail) and Resend via SES (application mail) are both legitimate senders; strict alignment would quarantine confirmations silently. `p=reject` waits until reports show both paths pass.
 - Removed 2026-08-29; do not recreate: `dev.settimes.ca`, the `ADMIN_PASSWORD`/`MASTER_PASSWORD` Pages vars, and the empty `bandcrawl-db` D1. To check whether a D1 is empty, query `sqlite_master`; the API's `num_tables` is wrong.

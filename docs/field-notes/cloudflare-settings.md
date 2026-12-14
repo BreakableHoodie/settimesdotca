@@ -36,6 +36,21 @@ you where to go:
   resource under `env.preview`; edge E2E (#1292) gets only the scratch D1 there.
   `scripts/__tests__/previewBindings.test.js` enforces both halves.
 - **Rocket Loader: disabled** — strict CSP blocks the inline scripts it rewrites.
+- **Bot Fight Mode: off, by decision** (Dre, 2026-12-14). Found off on
+  2026-12-07 and 2026-12-14 with no record of why; kept off on purpose. Bot
+  Fight Mode challenges automated clients and cannot be bypassed by WAF or
+  skip rules, and this site depends on automated clients: calendar services
+  fetching the iCal feed (`/api/feeds/ical`, the per-artist `?band=`
+  subscriptions) from their own servers would get a challenge page and stop
+  updating with no error anyone sees, and the post-deploy and hourly
+  site-health probes would fail. Abuse is handled per route by the app's own
+  rate limits. If bot filtering is ever wanted, use Super Bot Fight Mode or a
+  WAF rule that can exempt `/api/feeds/*` and the probes, never plain Bot Fight
+  Mode. The deploy smoke checks and the ZAP scan still call
+  `xiaotianxt/bypass-cloudflare-for-github-action` with
+  `disable_bot_fight_mode: true`; with the setting off that step reads `false`
+  and restores `false`, a no-op kept so the workflows survive the setting
+  being switched on by hand.
 - **`www` → apex 301 redirect rule** (#984, added 2026-08-29). A zone
   `http_request_dynamic_redirect` phase ruleset, `www to apex (301, preserves
 path + query)`:

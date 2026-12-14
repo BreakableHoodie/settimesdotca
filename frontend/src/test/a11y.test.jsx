@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it, vi } from 'vitest'
@@ -65,16 +65,18 @@ global.fetch = vi.fn(() =>
   })
 )
 
-// Waits for the loaded lineup itself, not a fixed delay: a 100 ms sleep let the
-// lazily loaded chunk finish inside the window on one machine and outside it on
-// another, so React's "suspended resource ... not wrapped in act" warning came
-// and went with machine speed (#1577). findByRole retries inside act(). The
-// band name is no marker: the mock's set is in the past, and finished sets are
-// hidden.
+// Settles on what the page loads, not on a fixed delay (#1577). App lazily
+// loads VenueInfo below the lineup, behind a "Loading venue tips..." fallback.
+// A 100 ms sleep, or waiting only for the lineup heading, could end before
+// that chunk arrived; it then landed during axe's run, outside act, and React
+// warned "suspended resource ... not wrapped in act". Whether it did depended
+// on the machine (local runs warned, CI's did not, then the reverse). Waiting
+// for the fallback to go guarantees the chunk has loaded first. The band name
+// is no marker: the mock's set is in the past, and finished sets are hidden.
 const waitForAppToSettle = async () => {
   await screen.findByRole('heading', { name: 'Full lineup' }, { timeout: 5000 })
-  await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 0))
+  await waitFor(() => expect(screen.queryByText('Loading venue tips...')).not.toBeInTheDocument(), {
+    timeout: 5000,
   })
 }
 

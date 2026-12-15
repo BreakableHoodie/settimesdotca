@@ -107,7 +107,7 @@ export async function onRequestPost(context) {
     //
     // The presenter, its URL and the age restriction ARE copied: they describe
     // the series (who runs it, what the venues' licence requires), not one
-    // night, and a copy without them would name SetTimes as the organizer.
+    // night, and a copy without them would publish no organizer at all.
     const newEvent = await DB.prepare(
       `INSERT INTO events (
          name, date, slug, status, description, city,

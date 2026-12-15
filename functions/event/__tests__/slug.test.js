@@ -99,12 +99,8 @@ describe("SSR /event/[slug] — MusicEvent JSON-LD enrichment (#615)", () => {
     const [musicEvent] = extractJsonLd(html);
     expect(musicEvent.eventStatus).toBe("https://schema.org/EventScheduled");
     expect(musicEvent.eventAttendanceMode).toBe("https://schema.org/OfflineEventAttendanceMode");
-    expect(musicEvent.organizer).toEqual({
-      "@type": "Organization",
-      name: "SetTimes",
-      url: "https://settimes.ca",
-      sameAs: ["https://www.instagram.com/settimes.ca"],
-    });
+    // No presenter: no organizer at all, never SetTimes by default (#1593).
+    expect(musicEvent).not.toHaveProperty("organizer");
   });
 
   test("offers includes validFrom (from created_at) and priceCurrency, and no price when none is stored", async () => {

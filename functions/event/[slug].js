@@ -406,21 +406,19 @@ export async function onRequest(context) {
   const safePresentedByUrl = normalizeHttpUrl(event.presented_by_url);
   const isSetTimesOrganizer =
     typeof event.presented_by === "string" && /^(?:settimes|settimes\.ca)$/i.test(event.presented_by.trim());
-  // When a presenter is set, the presenting org takes the organizer slot;
-  // otherwise it defaults to SetTimes. presented_by_url is ignored without a
-  // presenter — it describes the presenter, not SetTimes.
+  // The organizer is the presenter, or nobody. Without a presenter the key is
+  // omitted: settimes.ca lists events, it does not run them, and naming it as
+  // organizer told search engines something false about BLR3 and Buddies
+  // Fest 2 (#1593). Google treats organizer as recommended, not required, so
+  // an omission costs at most a non-critical Search Console note.
+  // presented_by_url is ignored without a presenter: it describes the presenter.
   const organizer = event.presented_by
     ? {
         "@type": "Organization",
         name: event.presented_by,
         ...(safePresentedByUrl || isSetTimesOrganizer ? { url: safePresentedByUrl || CANONICAL_HOST } : {}),
       }
-    : {
-        "@type": "Organization",
-        name: "SetTimes",
-        url: CANONICAL_HOST,
-        sameAs: ["https://www.instagram.com/settimes.ca"],
-      };
+    : undefined;
   // created_at is stored as SQLite `YYYY-MM-DD HH:MM:SS` (see CLAUDE.md); take
   // just the date part for the Offer.validFrom date literal. Guard against a
   // null/malformed value so the field is omitted rather than emitting garbage.
@@ -519,7 +517,7 @@ export async function onRequest(context) {
         // organizer / offers / image are recommended, and without them each
         // festival day draws its own "missing field" warnings (#1196).
         location,
-        organizer,
+        ...(organizer ? { organizer } : {}),
         ...(offers ? { offers } : {}),
         image,
         ...(description ? { description } : {}),
@@ -598,7 +596,7 @@ export async function onRequest(context) {
     location,
     ...(plainDesc ? { description: plainDesc } : {}),
     image,
-    organizer,
+    ...(organizer ? { organizer } : {}),
     // `audience.requiredMinAge`, NOT `typicalAgeRange`. schema.org defines
     // typicalAgeRange as "the typical expected age range, e.g. '7-9', '11-'"
     // -- a statement about who a thing is FOR, the sort of value that belongs

@@ -9,13 +9,20 @@ import { toSqliteDateTime } from "./authAttempts.js";
 // replayed as input.
 export const STORED_TOKEN_HASH_PREFIX = "sha256:";
 
+export async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function hashStoredToken(plaintext) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(plaintext)));
-  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${STORED_TOKEN_HASH_PREFIX}${hex}`;
+  return `${STORED_TOKEN_HASH_PREFIX}${await sha256Hex(String(plaintext))}`;
 }
 
 export const hashResetToken = hashStoredToken;
+
+export function newActivationToken() {
+  return crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
+}
 
 /**
  * Generate a password reset token with metadata

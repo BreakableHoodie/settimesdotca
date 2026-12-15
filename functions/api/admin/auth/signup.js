@@ -13,7 +13,7 @@ import { logger } from "../../../utils/logger.js";
 import { getPublicBaseUrl } from "../../../utils/publicUrl.js";
 import { auditLog } from "../_middleware.js";
 import { hashInviteCode } from "../../../utils/inviteCodes.js";
-import { hashStoredToken } from "../../../utils/tokens.js";
+import { hashStoredToken, newActivationToken } from "../../../utils/tokens.js";
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -241,7 +241,7 @@ export async function onRequestPost(context) {
     // Hash password
     const passwordHash = await hashPassword(password);
 
-    const activationToken = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
+    const activationToken = newActivationToken();
     // Stored hashed (#1482), like invite codes and reset tokens: the plaintext
     // exists only in the emailed link, so a read of `users` cannot activate
     // anyone.

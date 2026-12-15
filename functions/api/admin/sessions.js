@@ -5,6 +5,7 @@
 import { parseJsonObjectBody } from "../../utils/request.js";
 import { auditLog } from "./_middleware.js";
 import { getClientIP } from "../../utils/request.js";
+import { sha256Hex } from "../../utils/tokens.js";
 
 // Derive a stable, opaque revocation handle from a session's stored key.
 // Since #1488 the key is already a digest of the cookie token (a stored key
@@ -13,11 +14,7 @@ import { getClientIP } from "../../utils/request.js";
 // context.data.session.id is that same stored key, so `current` compares
 // like with like.
 async function sessionRevocationToken(sessionId) {
-  const data = new TextEncoder().encode(sessionId);
-  const hash = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  return sha256Hex(sessionId);
 }
 
 export async function onRequestGet(context) {

@@ -14,6 +14,7 @@
 // stores email addresses in the clear.
 
 import { checkRateLimitByKey } from "./rateLimit.js";
+import { sha256Hex } from "./tokens.js";
 
 export const RECIPIENT_EMAIL_CAP = 5;
 export const RECIPIENT_EMAIL_WINDOW_SECONDS = 24 * 60 * 60;
@@ -22,11 +23,6 @@ export const RECIPIENT_KEY_PREFIX = "email-recipient:";
 // Pruned sooner than the window and the cap would reset itself. Matches the "about 25
 // hours" the privacy policy states for rate-limit counters.
 export const RECIPIENT_KEY_RETENTION_SECONDS = RECIPIENT_EMAIL_WINDOW_SECONDS + 60 * 60;
-
-async function sha256Hex(text) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 /**
  * Count one email to `email` against its 24 h allowance.

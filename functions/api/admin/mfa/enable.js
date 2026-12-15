@@ -18,7 +18,6 @@ import {
 } from "../../../utils/totp.js";
 import { loadTotpSecret } from "../../../utils/mfaSecrets.js";
 import { getClientIP, parseJsonObjectBody } from "../../../utils/request.js";
-import { revokeAllTrustedDevices } from "../../../utils/trustedDevice.js";
 import { initializeLucia } from "../../../utils/auth.js";
 import { generateCSRFToken, setCSRFCookie } from "../../../utils/csrf.js";
 import { dispatchNotice, notifyMfaEnabled } from "../../../utils/mfaNotice.js";
@@ -234,6 +233,7 @@ export async function onRequestPost(context) {
 
   const backupCodes = generateBackupCodes();
   const hashedCodes = await Promise.all(backupCodes.map((codeValue) => hashBackupCode(codeValue)));
+  const backupCodesJson = JSON.stringify(hashedCodes);
 
   // `AND totp_enabled = 0`: two concurrent enables with the same code must not
   // both succeed, or the second overwrites the backup codes the first showed.
@@ -244,29 +244,28 @@ export async function onRequestPost(context) {
   // Re-enrolment promotes the pending secret in ONE write bound to both the
   // live secret and the pending one as read: a reset, a disable, a second
   // setup or a parallel confirm of the same code matches nothing (409).
-  const written = reenrolling
-    ? await DB.prepare(
+  const factorUpdate = reenrolling
+    ? DB.prepare(
         `UPDATE users
          SET totp_secret = ?, totp_pending_secret = NULL, backup_codes = ?, totp_last_step = ?
          WHERE id = ? AND totp_enabled = 1 AND totp_secret IS ? AND totp_pending_secret = ?`,
-      )
-        .bind(
-          enrolledSecret,
-          JSON.stringify(hashedCodes),
-          matchedStep,
-          userId,
-          user.totp_secret ?? null,
-          user.totp_pending_secret,
-        )
-        .run()
-    : await DB.prepare(
+      ).bind(enrolledSecret, backupCodesJson, matchedStep, userId, user.totp_secret ?? null, user.totp_pending_secret)
+    : DB.prepare(
         `UPDATE users
          SET totp_enabled = 1, totp_pending_secret = NULL, backup_codes = ?, totp_secret = ?, totp_last_step = ?
          WHERE id = ? AND totp_enabled = 0 AND totp_secret = ?
            AND (totp_last_step IS NULL OR totp_last_step < ?)`,
-      )
-        .bind(JSON.stringify(hashedCodes), enrolledSecret, matchedStep, userId, user.totp_secret, matchedStep)
-        .run();
+      ).bind(backupCodesJson, enrolledSecret, matchedStep, userId, user.totp_secret, matchedStep);
+
+  // This marker proves that this request's factor UPDATE applied. Without it,
+  // a concurrent loser could revoke the winner's fresh access.
+  const applied = "EXISTS (SELECT 1 FROM users WHERE id = ? AND backup_codes = ?)";
+  const results = await DB.batch([
+    factorUpdate,
+    DB.prepare(`DELETE FROM trusted_devices WHERE user_id = ? AND ${applied}`).bind(userId, userId, backupCodesJson),
+    DB.prepare(`DELETE FROM lucia_sessions WHERE user_id = ? AND ${applied}`).bind(userId, userId, backupCodesJson),
+  ]);
+  const written = results[0];
 
   if (written?.meta?.changes === 0) {
     if (attemptId) await settleQuietly(DB, attemptId, { success: false, failureReason: "mfa_changed" });
@@ -287,15 +286,13 @@ export async function onRequestPost(context) {
     }),
   );
 
-  await revokeAllTrustedDevices(DB, userId);
-
   // Every session opened before enrolment was opened with the password alone,
   // and the 2FA gate reads the LIVE totp_enabled, so without this a session
   // an attacker opened with a phished password would gain full access the
-  // moment the real owner enrolled (#1253 review). Revoke them all and give
-  // this request a fresh session, as revoke-all.js does.
+  // moment the real owner enrolled (#1253 review). The batch above revoked
+  // them all, in the same commit as the factor (#1595); give this request a
+  // fresh session, as revoke-all.js does.
   const lucia = context.data?.lucia ?? auth.lucia ?? initializeLucia(DB, request, env);
-  await lucia.invalidateUserSessions(userId);
   const newSession = await lucia.createSession(userId, {});
   await DB.prepare("UPDATE lucia_sessions SET ip_address = ?, user_agent = ?, remember_me = 0 WHERE id = ?")
     .bind(ipAddress, request.headers.get("User-Agent"), newSession.id)

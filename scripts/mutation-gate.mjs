@@ -1671,9 +1671,47 @@ export const MUTATIONS = [
     invariant:
       "CLAUDE.md 'RBAC Roles' — enrolling in 2FA revokes every session opened with the password alone, so a phished pre-enrolment session cannot inherit full access (#1253 review)",
     file: "functions/api/admin/mfa/enable.js",
-    find: "  await lucia.invalidateUserSessions(userId);",
-    replace: "  // sessions kept",
+    find: "    DB.prepare(`DELETE FROM lucia_sessions WHERE user_id = ? AND ${applied}`).bind(userId, userId, backupCodesJson),",
+    replace:
+      "    DB.prepare(`DELETE FROM lucia_sessions WHERE user_id = ? AND 0 AND ${applied}`).bind(userId, userId, backupCodesJson),",
     tests: ["functions/api/admin/__tests__/mfaRequired.test.js"],
+  },
+  {
+    id: "mfa-enable-revokes-trusted-devices",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — enrolling in 2FA revokes trusted devices opened with the password alone (#1253 review)",
+    file: "functions/api/admin/mfa/enable.js",
+    find: "    DB.prepare(`DELETE FROM trusted_devices WHERE user_id = ? AND ${applied}`).bind(userId, userId, backupCodesJson),",
+    replace:
+      "    DB.prepare(`DELETE FROM trusted_devices WHERE user_id = ? AND 0 AND ${applied}`).bind(userId, userId, backupCodesJson),",
+    tests: ["functions/api/admin/mfa/__tests__/mfa-settings.test.js"],
+  },
+  {
+    id: "mfa-enable-loser-revokes-nothing",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — a concurrent MFA enable loser must not revoke the winner's sessions or trusted devices",
+    file: "functions/api/admin/mfa/enable.js",
+    find: '  const applied = "EXISTS (SELECT 1 FROM users WHERE id = ? AND backup_codes = ?)";',
+    replace: '  const applied = "(1 OR EXISTS (SELECT 1 FROM users WHERE id = ? AND backup_codes = ?))";',
+    tests: ["functions/api/admin/mfa/__tests__/mfa-settings.test.js"],
+  },
+  {
+    id: "mfa-disable-revokes-trusted-devices-atomically",
+    invariant:
+      "CLAUDE.md 'D1 transactions: no BEGIN/COMMIT, but DB.batch() is atomic' — disabling MFA and revoking trusted devices commit together",
+    file: "functions/api/admin/mfa/disable.js",
+    find: '    DB.prepare("DELETE FROM trusted_devices WHERE user_id = ?").bind(userId),',
+    replace: '    DB.prepare("DELETE FROM trusted_devices WHERE user_id = ? AND 0").bind(userId),',
+    tests: ["functions/api/admin/mfa/__tests__/mfa-settings.test.js"],
+  },
+  {
+    id: "admin-reset-revokes-trusted-devices-atomically",
+    invariant:
+      "CLAUDE.md 'D1 transactions: no BEGIN/COMMIT, but DB.batch() is atomic' — an admin password reset does not mint a token or revoke access partially",
+    file: "functions/api/admin/users/[id]/reset-password.js",
+    find: '      DB.prepare("DELETE FROM trusted_devices WHERE user_id = ?").bind(userId),',
+    replace: '      DB.prepare("DELETE FROM trusted_devices WHERE user_id = ? AND 0").bind(userId),',
+    tests: ["functions/api/admin/users/__tests__/reset-password.test.js"],
   },
   {
     id: "mfa-enable-bound-to-verified-secret",

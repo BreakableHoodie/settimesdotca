@@ -9,7 +9,6 @@ import { sanitizeString, validateId } from "../../../../utils/validation.js";
 import { getClientIP, parseJsonObjectBody } from "../../../../utils/request.js";
 import { sendEmail, isEmailConfigured } from "../../../../utils/email.js";
 import { buildResetPasswordEmail } from "../../../../utils/emailTemplates.js";
-import { revokeAllTrustedDevices } from "../../../../utils/trustedDevice.js";
 import { getPublicBaseUrl } from "../../../../utils/publicUrl.js";
 import { requireRecentStepUp } from "../../../../utils/stepUp.js";
 
@@ -96,28 +95,24 @@ export async function onRequestPost(context) {
     // travels in the emailed link and nowhere else.
     const resetToken = generatePasswordResetToken(userId, user.userId);
     const tokenHash = await hashResetToken(resetToken.token);
-    await DB.prepare(
-      `
-      INSERT INTO password_reset_tokens (user_id, token, created_by, expires_at, ip_address, reason)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `,
-    )
-      .bind(userId, tokenHash, user.userId, resetToken.expiresAt, ipAddress, sanitizedReason)
-      .run();
-
     // Revoke existing sessions to force re-authentication. Deliberately kept
     // even if the email then fails: an admin forcing a reset is often answering
     // a compromise, and signing the user out must not depend on the provider.
-    await DB.prepare(
-      `
-      DELETE FROM lucia_sessions
-      WHERE user_id = ?
-    `,
-    )
-      .bind(userId)
-      .run();
-
-    await revokeAllTrustedDevices(DB, userId);
+    await DB.batch([
+      DB.prepare(
+        `
+        INSERT INTO password_reset_tokens (user_id, token, created_by, expires_at, ip_address, reason)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `,
+      ).bind(userId, tokenHash, user.userId, resetToken.expiresAt, ipAddress, sanitizedReason),
+      DB.prepare(
+        `
+        DELETE FROM lucia_sessions
+        WHERE user_id = ?
+      `,
+      ).bind(userId),
+      DB.prepare("DELETE FROM trusted_devices WHERE user_id = ?").bind(userId),
+    ]);
 
     const baseUrl = getPublicBaseUrl(env);
     // Use a hash fragment so the token is never sent to the server, logged by

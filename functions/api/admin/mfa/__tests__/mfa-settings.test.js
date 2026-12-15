@@ -92,6 +92,11 @@ describe("admin mfa settings", () => {
       env,
     });
     const setupPayload = await setupRes.json();
+    rawDb
+      .prepare(
+        "INSERT INTO trusted_devices (user_id, token, expires_at) VALUES (1, 'success-device', '2099-01-01 00:00:00')",
+      )
+      .run();
 
     const code = await generateTotpCode(setupPayload.secret);
     const enableReq = new Request("https://example.test/api/admin/mfa/enable", {
@@ -110,6 +115,96 @@ describe("admin mfa settings", () => {
     const user = rawDb.prepare("SELECT totp_enabled, backup_codes FROM users WHERE id = 1").get();
     expect(user.totp_enabled).toBe(1);
     expect(user.backup_codes).toBeTruthy();
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM trusted_devices WHERE user_id = 1").get().n).toBe(0);
+  });
+
+  it("rolls back MFA enable when trusted-device revocation fails inside the batch", async () => {
+    const { env, headers, rawDb } = createTestEnv({ role: "admin", mfaEnrolled: false });
+    const setupRes = await mfaSetupHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/mfa/setup", {
+        method: "POST",
+        headers: buildAuthHeaders(headers),
+        body: JSON.stringify({}),
+      }),
+      env,
+    });
+    const { secret } = await setupRes.json();
+    const secretBeforeEnable = rawDb.prepare("SELECT totp_secret FROM users WHERE id = 1").get().totp_secret;
+    rawDb
+      .prepare(
+        "INSERT INTO trusted_devices (user_id, token, expires_at) VALUES (1, 'enable-device', '2099-01-01 00:00:00')",
+      )
+      .run();
+    const sessionsBefore = rawDb.prepare("SELECT COUNT(*) AS n FROM lucia_sessions WHERE user_id = 1").get().n;
+    rawDb.exec(
+      "CREATE TRIGGER fail_enable_trusted_delete BEFORE DELETE ON trusted_devices BEGIN SELECT RAISE(ABORT, 'forced trusted-device failure'); END",
+    );
+
+    await expect(
+      mfaEnableHandler.onRequestPost({
+        request: new Request("https://example.test/api/admin/mfa/enable", {
+          method: "POST",
+          headers: buildAuthHeaders(headers),
+          body: JSON.stringify({ code: await generateTotpCode(secret) }),
+        }),
+        env,
+      }),
+    ).rejects.toThrow("forced trusted-device failure");
+
+    const user = rawDb.prepare("SELECT totp_enabled, totp_secret FROM users WHERE id = 1").get();
+    expect(user.totp_enabled).toBe(0);
+    expect(user.totp_secret).toBe(secretBeforeEnable);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM trusted_devices WHERE user_id = 1").get().n).toBe(1);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM lucia_sessions WHERE user_id = 1").get().n).toBe(sessionsBefore);
+  });
+
+  it("does not revoke access when a concurrent enable wins before the batch", async () => {
+    const { env, headers, rawDb } = createTestEnv({ role: "admin", mfaEnrolled: false });
+    const setupRes = await mfaSetupHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/mfa/setup", {
+        method: "POST",
+        headers: buildAuthHeaders(headers),
+        body: JSON.stringify({}),
+      }),
+      env,
+    });
+    const { secret } = await setupRes.json();
+    rawDb
+      .prepare(
+        "INSERT INTO trusted_devices (user_id, token, expires_at) VALUES (1, 'loser-device', '2099-01-01 00:00:00')",
+      )
+      .run();
+    const sessionsBefore = rawDb.prepare("SELECT COUNT(*) AS n FROM lucia_sessions WHERE user_id = 1").get().n;
+    const devicesBefore = rawDb.prepare("SELECT COUNT(*) AS n FROM trusted_devices WHERE user_id = 1").get().n;
+    const originalBatch = env.DB.batch.bind(env.DB);
+    let interleaved = false;
+    env.DB.batch = (statements) => {
+      if (!interleaved) {
+        interleaved = true;
+        rawDb
+          .prepare("UPDATE users SET totp_enabled = 1, backup_codes = ?, totp_secret = ? WHERE id = 1")
+          .run(
+            JSON.stringify(["winner-code"]),
+            rawDb.prepare("SELECT totp_secret FROM users WHERE id = 1").get().totp_secret,
+          );
+      }
+      return originalBatch(statements);
+    };
+
+    const response = await mfaEnableHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/mfa/enable", {
+        method: "POST",
+        headers: buildAuthHeaders(headers),
+        body: JSON.stringify({ code: await generateTotpCode(secret) }),
+      }),
+      env,
+    });
+
+    expect(interleaved).toBe(true);
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("MFA_SETUP_CHANGED");
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM lucia_sessions WHERE user_id = 1").get().n).toBe(sessionsBefore);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM trusted_devices WHERE user_id = 1").get().n).toBe(devicesBefore);
   });
 
   // A viewer: 2FA stays optional below editor, so a viewer may still turn it
@@ -208,6 +303,53 @@ describe("admin mfa settings", () => {
     expect(disableRes.status).toBe(403);
     expect((await disableRes.json()).code).toBe("MFA_REQUIRED_FOR_ROLE");
     const user = rawDb.prepare("SELECT totp_enabled, totp_secret FROM users WHERE id = ?").get(userId);
+    expect(user.totp_enabled).toBe(1);
+    expect(user.totp_secret).toBeTruthy();
+  });
+
+  it("rolls back MFA disable when trusted-device revocation fails inside the batch", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { env, headers, rawDb } = createTestEnv({ role: "viewer" });
+    const setupRes = await mfaSetupHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/mfa/setup", {
+        method: "POST",
+        headers: buildAuthHeaders(headers),
+        body: JSON.stringify({}),
+      }),
+      env,
+    });
+    const { secret } = await setupRes.json();
+    const enableRes = await mfaEnableHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/mfa/enable", {
+        method: "POST",
+        headers: buildAuthHeaders(headers),
+        body: JSON.stringify({ code: await generateTotpCode(secret) }),
+      }),
+      env,
+    });
+    adoptSessionFrom(enableRes, headers);
+    rawDb
+      .prepare(
+        "INSERT INTO trusted_devices (user_id, token, expires_at) VALUES (3, 'disable-device', '2099-01-01 00:00:00')",
+      )
+      .run();
+    advanceOneTotpStep();
+    rawDb.exec(
+      "CREATE TRIGGER fail_disable_trusted_delete BEFORE DELETE ON trusted_devices BEGIN SELECT RAISE(ABORT, 'forced trusted-device failure'); END",
+    );
+
+    await expect(
+      mfaDisableHandler.onRequestPost({
+        request: new Request("https://example.test/api/admin/mfa/disable", {
+          method: "POST",
+          headers: buildAuthHeaders(headers),
+          body: JSON.stringify({ code: await generateTotpCode(secret) }),
+        }),
+        env,
+      }),
+    ).rejects.toThrow("forced trusted-device failure");
+
+    const user = rawDb.prepare("SELECT totp_enabled, totp_secret FROM users WHERE id = 3").get();
     expect(user.totp_enabled).toBe(1);
     expect(user.totp_secret).toBeTruthy();
   });

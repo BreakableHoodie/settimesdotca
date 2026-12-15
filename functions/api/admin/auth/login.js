@@ -162,11 +162,21 @@ export async function onRequestPost(context) {
     // The threshold is the shared constant, never a literal: a literal 600000 here
     // made EVERY login attempt a rehash that the Workers runtime refused, and this
     // catch hid it for months. Logged at error level so a failure here is visible.
+    //
+    // The UPDATE is bound to the hash it read: a password reset committing
+    // during this request must never be overwritten with a hash of the OLD
+    // password, which would silently undo the reset (#1606 review).
+    // `currentHash` is what the row holds if nothing else changed it; the
+    // re-check before a session is issued compares against it.
+    let currentHash = user.password_hash;
     try {
       const storedIterations = Number(user.password_hash.split("$")[1]);
       if (storedIterations && storedIterations < DEFAULT_ITERATIONS) {
         const newHash = await hashPassword(password);
-        await DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(newHash, user.id).run();
+        const rehashed = await DB.prepare("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?")
+          .bind(newHash, user.id, user.password_hash)
+          .run();
+        if (rehashed?.meta?.changes !== 0) currentHash = newHash;
       }
     } catch (rehashError) {
       logger.error("opportunistic password rehash failed (login not affected)", {
@@ -228,6 +238,34 @@ export async function onRequestPost(context) {
       );
     }
 
+    // The stored secret as this request last saw it: re-encrypting a legacy
+    // secret below changes its bytes without changing the factor.
+    let currentSecret = user.totp_secret;
+    // Everything above decided on the account as read before the PBKDF2
+    // verify. If the owner enrolled in 2FA, or completed a password reset, in
+    // that window, issuing a session now would hand a stale login the access
+    // that change exists to deny (#1606). Re-check before signing anyone out,
+    // and again after creating ours, so a change committing in between leaves
+    // no session behind. (A change landing between the first check and the
+    // sign-out can still sign the owner out; it grants nothing.)
+    const credentialsUnchanged = async () =>
+      Boolean(
+        await DB.prepare(
+          "SELECT 1 FROM users WHERE id = ? AND totp_enabled IS ? AND totp_secret IS ? AND password_hash IS ?",
+        )
+          .bind(user.id, user.totp_enabled, currentSecret, currentHash)
+          .first(),
+      );
+    const credentialsChangedResponse = () =>
+      new Response(
+        JSON.stringify({
+          error: "Sign-in settings changed",
+          code: "SIGN_IN_STATE_CHANGED",
+          message: "This account's sign-in settings changed while signing in. Please sign in again.",
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      );
+
     // Password valid - check if TOTP is required
     // First, check if this is a trusted device (skip MFA)
     let skipMfa = false;
@@ -273,13 +311,14 @@ export async function onRequestPost(context) {
       }
 
       if (totpSecretState?.shouldPersist) {
-        await DB.prepare(
+        const reencrypted = await DB.prepare(
           `UPDATE users
            SET totp_secret = ?
            WHERE id = ? AND totp_secret = ?`,
         )
           .bind(totpSecretState.encryptedSecret, user.id, user.totp_secret)
           .run();
+        if (reencrypted?.meta?.changes !== 0) currentSecret = totpSecretState.encryptedSecret;
       }
 
       const totpSecret = totpSecretState?.secret;
@@ -321,6 +360,17 @@ export async function onRequestPost(context) {
         .bind(await hashStoredToken(mfaToken), user.id, ipAddress, userAgent, expiresAt)
         .run();
 
+      // A reset or factor change that committed during the password check
+      // must not leave a challenge the stale login can complete (#1606): a
+      // reset's batch only clears the challenges that existed when it ran.
+      if (!(await credentialsUnchanged())) {
+        await DB.prepare("DELETE FROM mfa_challenges WHERE token = ?")
+          .bind(await hashStoredToken(mfaToken))
+          .run();
+        logger.warn("login challenge withdrawn: credentials changed mid-login", { userId: user.id });
+        return credentialsChangedResponse();
+      }
+
       await writeAuthAttempt(DB, {
         attemptType: AUTH_ATTEMPT_TYPES.loginMfaChallenge,
         email,
@@ -349,9 +399,19 @@ export async function onRequestPost(context) {
       );
     }
 
+    if (!(await credentialsUnchanged())) {
+      logger.warn("login refused: credentials changed mid-login", { userId: user.id });
+      return credentialsChangedResponse();
+    }
+
     const lucia = initializeLucia(DB, request, env);
     await lucia.invalidateUserSessions(user.id);
     const session = await lucia.createSession(user.id, {});
+    if (!(await credentialsUnchanged())) {
+      await lucia.invalidateSession(session.id);
+      logger.warn("login session withdrawn: credentials changed mid-login", { userId: user.id });
+      return credentialsChangedResponse();
+    }
 
     await DB.prepare(
       `UPDATE lucia_sessions

@@ -41,7 +41,7 @@
 
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 
 const USAGE = `Usage: node scripts/delegate-verify.mjs [--allow-empty] -- <command> [args...]`;
 
@@ -85,12 +85,43 @@ function branchRefs() {
   return refs;
 }
 
+/**
+ * Branches checked out in ANOTHER worktree of this repository (#1600).
+ *
+ * Branch refs are shared by every worktree, so a commit made in a different
+ * checkout during the run moves a ref here too. Counting that as the
+ * delegate's work let a delegate that did nothing pass as exit 0 whenever
+ * anything else committed in parallel, and made a `git pull` on main in the
+ * main checkout look like the delegate moving main (exit 3). A delegate
+ * working in THIS checkout cannot commit on a branch checked out elsewhere
+ * (git refuses to check it out twice), so movement there is not its work.
+ */
+function branchesHeldElsewhere() {
+  const here = realpathSync(git(["rev-parse", "--show-toplevel"]));
+  const held = new Set();
+  let path = null;
+  for (const line of git(["worktree", "list", "--porcelain"]).split("\n")) {
+    if (line.startsWith("worktree ")) {
+      const raw = line.slice("worktree ".length);
+      try {
+        path = realpathSync(raw);
+      } catch {
+        path = raw; // a pruned worktree's directory may be gone
+      }
+    } else if (line.startsWith("branch refs/heads/") && path !== here) {
+      held.add(line.slice("branch refs/heads/".length));
+    }
+  }
+  return held;
+}
+
 function snapshot() {
   const status = git(["status", "--porcelain", "-uall"]);
   return {
     head: git(["rev-parse", "HEAD"]),
     branch: git(["rev-parse", "--abbrev-ref", "HEAD"]),
     refs: branchRefs(),
+    heldElsewhere: branchesHeldElsewhere(),
     status,
     // Hashes MUST be read here, not when the snapshots are compared. Comparing
     // later would hash whatever is on disk at that moment, so both snapshots
@@ -191,12 +222,23 @@ function main() {
     // Walk the UNION of before and after. Iterating only `after` misses a
     // deleted ref, and deleting main is at least as bad as moving it.
     const refNames = new Set([...before.refs.keys(), ...after.refs.keys()]);
+    // Held elsewhere BOTH before and after: a branch the delegate freed from
+    // another worktree mid-run (detach it there, take it here, commit) is
+    // fair game for this checkout, so its movement must still be judged.
+    const heldElsewhere = new Set([...before.heldElsewhere].filter((name) => after.heldElsewhere.has(name)));
     const refDelta = [];
+    const movedElsewhere = [];
     for (const name of refNames) {
       const from = before.refs.get(name);
       const to = after.refs.get(name);
       if (from === to) continue;
-      refDelta.push({ name, from, to, kind: !from ? "added" : !to ? "deleted" : "updated" });
+      const delta = { name, from, to, kind: !from ? "added" : !to ? "deleted" : "updated" };
+      (heldElsewhere.has(name) ? movedElsewhere : refDelta).push(delta);
+    }
+    for (const { name, from, to } of movedElsewhere) {
+      console.error(
+        `NOTE: ${name} moved in another worktree (${from ? from.slice(0, 7) : "(absent)"} -> ${to ? to.slice(0, 7) : "(deleted)"}); not the delegate's work, ignored.`,
+      );
     }
 
     const protectedDelta = refDelta.filter((d) => PROTECTED_BRANCHES.has(d.name));

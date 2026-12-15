@@ -9,7 +9,6 @@ import { beginMfaGuess, settleQuietly } from "../../../utils/mfaGuessGate.js";
 import { verifyTotpStep, totpStepIsFresh, verifyBackupCode, TOTP_CODE_ALREADY_USED } from "../../../utils/totp.js";
 import { loadTotpSecret } from "../../../utils/mfaSecrets.js";
 import { getClientIP, parseJsonObjectBody } from "../../../utils/request.js";
-import { revokeAllTrustedDevices } from "../../../utils/trustedDevice.js";
 
 function parseBackupCodes(raw) {
   if (!raw) return [];
@@ -198,15 +197,14 @@ export async function onRequestPost(context) {
     );
   }
 
-  await DB.prepare(
-    `UPDATE users
-     SET totp_enabled = 0, totp_secret = NULL, totp_pending_secret = NULL, backup_codes = NULL, totp_last_step = NULL
-     WHERE id = ?`,
-  )
-    .bind(userId)
-    .run();
-
-  await revokeAllTrustedDevices(DB, userId);
+  await DB.batch([
+    DB.prepare(
+      `UPDATE users
+       SET totp_enabled = 0, totp_secret = NULL, totp_pending_secret = NULL, backup_codes = NULL, totp_last_step = NULL
+       WHERE id = ?`,
+    ).bind(userId),
+    DB.prepare("DELETE FROM trusted_devices WHERE user_id = ?").bind(userId),
+  ]);
 
   await settleQuietly(DB, attemptId, { success: true });
 

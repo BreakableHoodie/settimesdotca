@@ -85,6 +85,58 @@ describe("no side effects before the email can be sent (#1353)", () => {
       .get(userId);
     expect(JSON.parse(audit.details)).toMatchObject({ emailDelivered: false, tokenWithdrawn: true });
   });
+
+  test("rolls back the token and session revocation when trusted-device deletion fails", async () => {
+    const { env, rawDb, headers, sessionId } = createTestEnv({ role: "admin" });
+    grantStepUp(rawDb, sessionId);
+    env.EMAIL_PROVIDER = "mailchannels";
+    env.EMAIL_FROM = "no-reply@settimes.ca";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        text: async () => "",
+      })),
+    );
+    rawDb
+      .prepare("INSERT INTO users (email, role, name, password_hash) VALUES (?, ?, ?, ?)")
+      .run("atomic-reset@test.com", "viewer", "Atomic Reset", "oldhash");
+    const target = rawDb.prepare("SELECT id FROM users WHERE email = ?").get("atomic-reset@test.com");
+    rawDb
+      .prepare(
+        "INSERT INTO lucia_sessions (id, user_id, expires_at) VALUES ('sha256:61746f6d69632d73657373696f6e000000000000000000000000000000000000', ?, ?)",
+      )
+      .run(target.id, Math.floor(Date.now() / 1000) + 3600);
+    rawDb
+      .prepare("INSERT INTO trusted_devices (user_id, token, expires_at) VALUES (?, ?, '2099-01-01 00:00:00')")
+      .run(target.id, "atomic-reset-device");
+    rawDb.exec(
+      "CREATE TRIGGER fail_reset_trusted_delete BEFORE DELETE ON trusted_devices BEGIN SELECT RAISE(ABORT, 'forced trusted-device failure'); END",
+    );
+
+    const response = await resetHandler.onRequestPost({
+      request: new Request(`https://example.test/api/admin/users/${target.id}/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ reason: "atomicity test" }),
+      }),
+      env,
+      params: { id: String(target.id) },
+      data: {
+        user: { userId: 1, role: "admin", email: "admin@test" },
+        session: { id: testSessionKey(sessionId), user_id: 1 },
+      },
+    });
+
+    expect(response.status).toBe(500);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM password_reset_tokens WHERE user_id = ?").get(target.id).n).toBe(0);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM lucia_sessions WHERE user_id = ?").get(target.id).n).toBe(1);
+    expect(
+      rawDb
+        .prepare("SELECT COUNT(*) AS n FROM trusted_devices WHERE user_id = ? AND token = ?")
+        .get(target.id, "atomic-reset-device").n,
+    ).toBe(1);
+  });
 });
 
 describe("Admin user password reset API", () => {

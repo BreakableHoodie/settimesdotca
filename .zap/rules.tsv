@@ -84,10 +84,12 @@
 # rather than waiting for this weekly scan (#1581).
 90004	IGNORE	.*
 
-# Retrieved from Cache (10050) on public, content-hashed static files: an
-# edge cache hit on /assets/* or robots.txt is the intended policy. Scoped to
-# those paths, so a cached page or API response would still be reported.
-10050	OUTOFSCOPE	.*/(assets/.*|robots\.txt)$
+# Retrieved from Cache (10050) on public static files: an edge cache hit is
+# the intended policy, and which files a run catches varies (/assets/ CSS,
+# robots.txt, favicons). Scoped to the extensions frontend/public and the
+# build ship, which no page or /api/ path carries, so a cached page or API
+# response would still be reported (#1581).
+10050	OUTOFSCOPE	.*\.(css|ico|js|json|png|svg|txt|woff2|xml)$
 
 # Non-Storable Content — informational. SPA HTML sets `no-store` deliberately
 # (Safari stale-HTML fix); favicon/robots inherit it via _headers merge. Not a

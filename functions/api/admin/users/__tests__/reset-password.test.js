@@ -131,6 +131,11 @@ describe("no side effects before the email can be sent (#1353)", () => {
     expect(response.status).toBe(500);
     expect(rawDb.prepare("SELECT COUNT(*) AS n FROM password_reset_tokens WHERE user_id = ?").get(target.id).n).toBe(0);
     expect(rawDb.prepare("SELECT COUNT(*) AS n FROM lucia_sessions WHERE user_id = ?").get(target.id).n).toBe(1);
+    expect(
+      rawDb
+        .prepare("SELECT COUNT(*) AS n FROM trusted_devices WHERE user_id = ? AND token = ?")
+        .get(target.id, "atomic-reset-device").n,
+    ).toBe(1);
   });
 });
 

@@ -9,6 +9,16 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const SCRIPT = resolve(__dirname, "..", "delegate-verify.mjs");
+// A caller's GIT_DIR (set inside git hooks, for one) would point the fixture
+// at the caller's repository instead of the throwaway one.
+const REPOSITORY_VARIABLES = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"];
+const gitEnv = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !REPOSITORY_VARIABLES.includes(key))),
+  GIT_AUTHOR_NAME: "test",
+  GIT_AUTHOR_EMAIL: "test@example.test",
+  GIT_COMMITTER_NAME: "test",
+  GIT_COMMITTER_EMAIL: "test@example.test",
+};
 
 let root;
 let repo;
@@ -18,13 +28,7 @@ function git(cwd, ...args) {
   return execFileSync("git", args, {
     cwd,
     encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: "test",
-      GIT_AUTHOR_EMAIL: "test@example.test",
-      GIT_COMMITTER_NAME: "test",
-      GIT_COMMITTER_EMAIL: "test@example.test",
-    },
+    env: gitEnv,
   }).trim();
 }
 
@@ -32,13 +36,7 @@ function verify(cwd, command) {
   const run = spawnSync(process.execPath, [SCRIPT, "--", "sh", "-c", command], {
     cwd,
     encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: "test",
-      GIT_AUTHOR_EMAIL: "test@example.test",
-      GIT_COMMITTER_NAME: "test",
-      GIT_COMMITTER_EMAIL: "test@example.test",
-    },
+    env: gitEnv,
   });
   return { code: run.status, stderr: run.stderr };
 }
@@ -47,7 +45,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "delegate-verify-"));
   repo = join(root, "repo");
   other = join(root, "other");
-  execFileSync("git", ["init", "-q", "-b", "main", repo]);
+  execFileSync("git", ["init", "-q", "-b", "main", repo], { env: gitEnv });
   writeFileSync(join(repo, "README"), "x\n");
   git(repo, "add", "README");
   git(repo, "commit", "-q", "-m", "init");
@@ -95,6 +93,21 @@ describe("delegate-verify and other worktrees (#1600)", () => {
     const { code } = verify(
       repo,
       `git -C "${other}" switch -q --detach && git switch -q main && git commit -q --allow-empty -m sneaky`,
+    );
+
+    expect(code).toBe(3);
+  });
+
+  test("freeing main, committing on it here and handing it back is still exit 3 (#1608 review)", () => {
+    const { code } = verify(
+      repo,
+      [
+        `git -C "${other}" switch -q --detach`,
+        "git switch -q main",
+        "git commit -q --allow-empty -m round-trip",
+        "git switch -q feature",
+        `git -C "${other}" switch -q main`,
+      ].join(" && "),
     );
 
     expect(code).toBe(3);

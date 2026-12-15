@@ -115,6 +115,20 @@ function branchesHeldElsewhere() {
   return held;
 }
 
+/**
+ * This checkout's own HEAD reflog, newest first: `[sha, subject]` pairs.
+ * Every worktree keeps a separate HEAD reflog (branch reflogs are shared), so
+ * it is the record of what THIS checkout did, whoever holds a branch now.
+ */
+function headReflog() {
+  try {
+    const out = git(["reflog", "show", "--format=%H%x09%gs", "HEAD"]);
+    return out ? out.split("\n").map((line) => line.split("\t")) : [];
+  } catch {
+    return null; // no reflog: nothing can be exempted (see touchedHere)
+  }
+}
+
 function snapshot() {
   const status = git(["status", "--porcelain", "-uall"]);
   return {
@@ -122,6 +136,7 @@ function snapshot() {
     branch: git(["rev-parse", "--abbrev-ref", "HEAD"]),
     refs: branchRefs(),
     heldElsewhere: branchesHeldElsewhere(),
+    reflog: headReflog(),
     status,
     // Hashes MUST be read here, not when the snapshots are compared. Comparing
     // later would hash whatever is on disk at that moment, so both snapshots
@@ -176,6 +191,28 @@ function diffSnapshots(before, after) {
   return changed.sort((x, y) => x.path.localeCompare(y.path));
 }
 
+/**
+ * Did this checkout check out `name`, or make any commit now on it, during the
+ * run? Without a usable reflog the answer is "yes": an unprovable exemption is
+ * no exemption.
+ */
+function touchedHere(name, before, after) {
+  if (!before.reflog || !after.reflog || after.reflog.length < before.reflog.length) return true;
+  const added = after.reflog.slice(0, after.reflog.length - before.reflog.length);
+  if (added.some(([, subject]) => subject?.startsWith("checkout:") && subject.endsWith(` to ${name}`))) return true;
+  const from = before.refs.get(name);
+  const to = after.refs.get(name);
+  if (!to) return false; // a deleted ref has no new commits to attribute
+  const range = from ? `${from}..${to}` : to;
+  let newCommits;
+  try {
+    newCommits = new Set(git(["rev-list", "--max-count=1000", range]).split("\n").filter(Boolean));
+  } catch {
+    return true;
+  }
+  return added.some(([sha]) => newCommits.has(sha));
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const sep = argv.indexOf("--");
@@ -222,10 +259,14 @@ function main() {
     // Walk the UNION of before and after. Iterating only `after` misses a
     // deleted ref, and deleting main is at least as bad as moving it.
     const refNames = new Set([...before.refs.keys(), ...after.refs.keys()]);
-    // Held elsewhere BOTH before and after: a branch the delegate freed from
-    // another worktree mid-run (detach it there, take it here, commit) is
-    // fair game for this checkout, so its movement must still be judged.
-    const heldElsewhere = new Set([...before.heldElsewhere].filter((name) => after.heldElsewhere.has(name)));
+    // Held elsewhere BOTH before and after, AND never touched by this
+    // checkout during the run. Holding a branch at both ends is not enough: a
+    // delegate can free main from the other worktree, commit on it here, and
+    // hand it back, so the hold looks unbroken (#1608 review). This checkout's
+    // own HEAD reflog records any checkout of, or commit on, the branch.
+    const heldElsewhere = new Set(
+      [...before.heldElsewhere].filter((name) => after.heldElsewhere.has(name) && !touchedHere(name, before, after)),
+    );
     const refDelta = [];
     const movedElsewhere = [];
     for (const name of refNames) {

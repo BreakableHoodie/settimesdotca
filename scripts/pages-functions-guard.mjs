@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 
 const API_ROOT = "https://api.cloudflare.com/client/v4/accounts";
 const REQUEST_TIMEOUT_MS = 20_000;
+const MAX_PAGES = 10;
 
 function requiredEnv(env) {
   const names = [
@@ -140,16 +141,26 @@ export async function guard({
     }
 
     const currentTime = deploymentTime(current);
-    const rollbackTarget = deployments
-      .filter((deployment) => {
-        return (
-          typeof deployment?.id === "string" &&
-          deploymentTime(deployment) < currentTime &&
-          deployment.uses_functions === true &&
-          deployment.latest_stage?.status === "success"
-        );
-      })
-      .sort((a, b) => deploymentTime(b) - deploymentTime(a))[0];
+    const pickTarget = (list) =>
+      list
+        .filter((deployment) => {
+          return (
+            typeof deployment?.id === "string" &&
+            deploymentTime(deployment) < currentTime &&
+            deployment.uses_functions === true &&
+            deployment.latest_stage?.status === "success"
+          );
+        })
+        .sort((a, b) => deploymentTime(b) - deploymentTime(a))[0];
+    let rollbackTarget = pickTarget(deployments);
+    // The list is paginated: a run of broken deployments can push the last
+    // healthy one off the first page. Look further back before declaring that
+    // no automatic recovery exists.
+    for (let page = 2; !rollbackTarget && isProduction && page <= MAX_PAGES; page += 1) {
+      const body = await requestJson(fetchImpl, `${deploymentsUrl}&page=${page}`, env.CLOUDFLARE_API_TOKEN);
+      if (!Array.isArray(body.result) || body.result.length === 0) break;
+      rollbackTarget = pickTarget(body.result);
+    }
 
     if (!isProduction) {
       return { code: 1, lines: [`::error::${deploymentLabel(current)} has no Functions`] };

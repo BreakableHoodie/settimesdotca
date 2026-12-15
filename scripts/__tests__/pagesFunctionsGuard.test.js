@@ -33,6 +33,8 @@ function fakeFetch(deployments, { rollback = { success: true, result: {} } } = {
     if (options.method === "POST") {
       return response(rollback);
     }
+    // One page of deployments, like a short project history.
+    if (url.includes("page=")) return response({ success: true, result: [] });
     return response({ success: true, result: deployments });
   };
   return { calls, fetch };
@@ -91,7 +93,8 @@ describe("Pages Functions deployment guard", () => {
     const result = await guard({ sleep: noSleep, env: ENV, fetch: fake.fetch });
 
     expect(result.code).toBe(1);
-    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls).toHaveLength(2); // the list, then an empty second page
+    expect(fake.calls.every((call) => call.options.method !== "POST")).toBe(true);
     expect(result.lines.join("\n")).toContain("manual rollback");
   });
 
@@ -259,5 +262,46 @@ describe("Pages Functions deployment guard", () => {
     expect(workflow.slice(guardIndex, guardIndex + 800)).toContain(
       "DEPLOYMENT_SHORT_ID: ${{ steps.pages_deploy.outputs.short_id }}",
     );
+  });
+
+  it("looks past the first page for a rollback target", async () => {
+    const calls = [];
+    const page1 = [
+      deployment({ uses_functions: false }),
+      deployment({
+        id: "older-bad",
+        short_id: "older-bad",
+        created_on: "2026-12-14T12:00:00.000Z",
+        uses_functions: false,
+      }),
+    ];
+    const page2 = [deployment({ id: "page-two-good", short_id: "p2", created_on: "2026-12-13T12:00:00.000Z" })];
+    const fetch = async (url, options = {}) => {
+      calls.push({ url, options });
+      if (options.method === "POST") return response({ success: true, result: {} });
+      if (url.includes("page=2")) return response({ success: true, result: page2 });
+      if (url.includes("page=")) return response({ success: true, result: [] });
+      return response({ success: true, result: page1 });
+    };
+
+    const result = await guard({ sleep: noSleep, env: ENV, fetch });
+
+    expect(result.lines.join("\n")).toContain("rolled production back to p2");
+    expect(calls.at(-1).url).toContain("page-two-good/rollback");
+  });
+
+  it("stops paging at an empty page and asks for a manual rollback", async () => {
+    const calls = [];
+    const fetch = async (url, options = {}) => {
+      calls.push({ url, options });
+      if (url.includes("page=")) return response({ success: true, result: [] });
+      return response({ success: true, result: [deployment({ uses_functions: false })] });
+    };
+
+    const result = await guard({ sleep: noSleep, env: ENV, fetch });
+
+    expect(result.lines.join("\n")).toContain("manual rollback");
+    expect(calls.filter((call) => call.url.includes("page="))).toHaveLength(1);
+    expect(calls.every((call) => call.options.method !== "POST")).toBe(true);
   });
 });

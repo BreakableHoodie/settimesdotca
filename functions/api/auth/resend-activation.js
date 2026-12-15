@@ -128,7 +128,7 @@ export async function onRequestPost(context) {
 
     const baseUrl = getPublicBaseUrl(env);
     const activationUrl = new URL("/activate", baseUrl);
-    activationUrl.searchParams.set("token", activationToken);
+    activationUrl.hash = new URLSearchParams({ token: activationToken }).toString();
 
     if (isEmailConfigured(env)) {
       const fullName = [user.first_name, user.last_name].filter(Boolean).join(" ").trim();

@@ -378,8 +378,12 @@ function captureActivationEmails(env) {
     vi.fn(async (url, init) => {
       if (new URL(String(url)).hostname === "api.resend.com") {
         const { text } = JSON.parse(init.body);
-        const link = text.match(/https?:\/\/\S+\/activate\?\S+/)?.[0];
-        if (link) tokens.push(new URL(link).searchParams.get("token"));
+        const link = text.match(/https?:\/\/\S+\/activate#\S+/)?.[0];
+        if (link) {
+          const activationUrl = new URL(link);
+          expect(activationUrl.search).toBe("");
+          tokens.push(new URLSearchParams(activationUrl.hash.slice(1)).get("token"));
+        }
         return new Response(JSON.stringify({ id: "x" }), { status: 200 });
       }
       return new Response(JSON.stringify({ success: true }), { status: 200 });

@@ -2,13 +2,14 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PasswordStrength from '../components/PasswordStrength'
 import { validatePasswordStrength, FIELD_LIMITS } from '../utils/validation'
+import useUrlSecret from '../utils/useUrlSecret'
 
 export default function ResetPasswordPage() {
   const navigate = useNavigate()
-  // Read the token from the URL hash fragment (#token=...) rather than the query
-  // string so it is never sent to the server, never logged in access logs, and
-  // never stored in browser history or leaked via Referer.
-  const token = new URLSearchParams(window.location.hash.slice(1)).get('token')
+  // The token arrives in the fragment (#token=...), which is never sent to the
+  // server or logged. useUrlSecret also strips it from the address bar and
+  // history once read. Reset links never used the query string, so no fallback.
+  const token = useUrlSecret('token', { allowQuery: false })
 
   const [formData, setFormData] = useState({
     newPassword: '',

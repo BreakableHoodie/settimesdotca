@@ -11,7 +11,7 @@ const props = {
   user: null,
   onSave: vi.fn(),
   loading: false,
-  inviteUrl: 'https://settimes.ca/admin/signup?code=abc123',
+  inviteUrl: 'https://settimes.ca/admin/signup#code=abc123',
 }
 
 const clickCopy = () => fireEvent.click(screen.getByRole('button', { name: /copy link/i }))
@@ -66,7 +66,7 @@ describe('UserFormModal invite-link copy', () => {
     clickCopy()
     expect(await screen.findByText(/invite link copied/i)).toBeInTheDocument()
 
-    rerender(<UserFormModal {...props} inviteUrl="https://settimes.ca/admin/signup?code=different" />)
+    rerender(<UserFormModal {...props} inviteUrl="https://settimes.ca/admin/signup#code=different" />)
 
     expect(screen.queryByText(/invite link copied/i)).not.toBeInTheDocument()
   })
@@ -99,7 +99,7 @@ describe('UserFormModal invite-link copy', () => {
     clickCopy()
 
     // The invite changes while the copy is still pending.
-    rerender(<UserFormModal {...props} inviteUrl="https://settimes.ca/admin/signup?code=newer" />)
+    rerender(<UserFormModal {...props} inviteUrl="https://settimes.ca/admin/signup#code=newer" />)
 
     // Now the OLD copy succeeds.
     await act(async () => {

@@ -1714,6 +1714,33 @@ export const MUTATIONS = [
     tests: ["functions/api/admin/mfa/__tests__/mfa-settings.test.js"],
   },
   {
+    id: "activation-link-token-in-fragment-signup",
+    invariant:
+      "CLAUDE.md 'Activation tokens are stored hashed' — the emailed link carries the token in the fragment, never the query string, so it is not logged (#1592)",
+    file: "functions/api/admin/auth/signup.js",
+    find: "activationUrl.hash = new URLSearchParams({ token: activationToken }).toString();",
+    replace: 'activationUrl.searchParams.set("token", activationToken);',
+    tests: ["functions/api/admin/auth/__tests__/signup.test.js"],
+  },
+  {
+    id: "activation-link-token-in-fragment-resend",
+    invariant:
+      "CLAUDE.md 'Activation tokens are stored hashed' — a resent activation link carries the token in the fragment, never the query string (#1592)",
+    file: "functions/api/auth/resend-activation.js",
+    find: "activationUrl.hash = new URLSearchParams({ token: activationToken }).toString();",
+    replace: 'activationUrl.searchParams.set("token", activationToken);',
+    tests: ["functions/api/auth/__tests__/resend-activation.test.js"],
+  },
+  {
+    id: "invite-link-code-in-fragment",
+    invariant:
+      "CLAUDE.md 'Invite codes are stored hashed' — the invite link carries the code in the fragment, never the query string, so it is not logged (#1592)",
+    file: "functions/api/admin/users.js",
+    find: "inviteUrl.hash = new URLSearchParams({ code: inviteCode }).toString();",
+    replace: 'inviteUrl.searchParams.set("code", inviteCode);',
+    tests: ["functions/api/admin/invite-codes/__tests__/invite-codes.test.js"],
+  },
+  {
     id: "admin-reset-revokes-trusted-devices-atomically",
     invariant:
       "CLAUDE.md 'D1 transactions: no BEGIN/COMMIT, but DB.batch() is atomic' — an admin password reset does not mint a token or revoke access partially",

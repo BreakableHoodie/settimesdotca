@@ -148,7 +148,7 @@ export async function onRequestPost(context) {
 
     const baseUrl = getPublicBaseUrl(env);
     const inviteUrl = new URL("/admin/signup", baseUrl);
-    inviteUrl.searchParams.set("code", inviteCode);
+    inviteUrl.hash = new URLSearchParams({ code: inviteCode }).toString();
 
     let emailResult = { delivered: false, reason: "not_configured" };
     if (isEmailConfigured(env)) {

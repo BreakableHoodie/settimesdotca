@@ -19,7 +19,7 @@ function fillAndSubmit() {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/admin/signup?code=INVITE&email=new@example.test&first=New&last=User']}>
+    <MemoryRouter initialEntries={['/admin/signup?email=new@example.test&first=New&last=User#code=INVITE']}>
       <SignupPage />
     </MemoryRouter>
   )
@@ -27,6 +27,14 @@ function renderPage() {
 
 describe('SignupPage activation notice (#1540)', () => {
   beforeEach(() => authApi.signup.mockReset())
+
+  it('reads the invite code from the fragment and keeps query-field prefill', () => {
+    renderPage()
+    expect(screen.getByLabelText('Email *')).toHaveValue('new@example.test')
+    expect(screen.getByLabelText('First Name *')).toHaveValue('New')
+    expect(screen.getByLabelText('Last Name *')).toHaveValue('User')
+    expect(screen.getByRole('button', { name: /create account/i })).toBeEnabled()
+  })
 
   it('says the email was not sent when delivery failed', async () => {
     authApi.signup.mockResolvedValue({

@@ -64,8 +64,6 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "jest-axe": "^11.0.0",
     "jsdom": "^31.0.1",
-    "node-addon-api": "^8.9.2",
-    "node-gyp": "^13.2.0",
     "postcss": "^8.5.34",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.2.2",
@@ -78,10 +76,6 @@
   "overrides": {
     "@lhci/cli": {
       "chrome-launcher": "1.2.1",
-      "tmp": "0.2.7",
-      "uuid": "14.0.0"
-    },
-    "external-editor": {
       "tmp": "0.2.7"
     },
     "express": {
@@ -91,9 +85,7 @@
       "ws": "7.5.14"
     },
     "@babel/core": "7.29.6",
-    "@puppeteer/browsers": "3.2.0",
     "esbuild": "0.28.2",
-    "js-yaml": "^4.3.2",
     "body-parser": {
       ".": "^1.20.9"
     },

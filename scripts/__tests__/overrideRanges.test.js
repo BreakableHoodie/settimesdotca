@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { posix } from "node:path";
+import { dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
 import { LOCKFILES } from "../lockfiles.mjs";
@@ -29,14 +29,13 @@ const ESLINT_10_PEER_ALLOWLIST = new Set(["eslint-plugin-jsx-a11y", "eslint-plug
 // inside the same conflict does not churn this list.
 const KNOWN_OVERRIDE_CONFLICTS = {
   "frontend/package-lock.json|node_modules/@lhci/cli|chrome-launcher": "January 2026 release (#21)",
-  "frontend/package-lock.json|node_modules/@lhci/cli|uuid": "GHSA-w5hq-g745-h8pq (#226)",
-  "frontend/package-lock.json|node_modules/@lhci/utils|js-yaml":
-    "audit alerts (#327); @lhci 0.15.1 is the latest and still declares ^3 (#1208)",
   "frontend/package-lock.json|node_modules/@tailwindcss/typography|postcss-selector-parser":
     "GHSA-rj75-hqrm-r3gf (<6.1.5); typography 0.5.20 pins 6.0.10 exactly, 6.1.5 is a minor bump and the built CSS is byte-identical (#1267)",
-  "frontend/package-lock.json|node_modules/puppeteer-core|@puppeteer/browsers":
-    "drops extract-zip (#819); puppeteer-core 24.43.1 pins 2.13.2 exactly (#1208)",
   "frontend/package-lock.json|node_modules/puppeteer-core|ws": "audit alerts (#327), via the lighthouse ws override",
+  // Resolved 2026-12-15: @lhci/cli > uuid, @lhci/utils > js-yaml and
+  // puppeteer-core > @puppeteer/browsers. Their dependents moved PAST the
+  // pins (uuid ^14.0.3, js-yaml ^5.5.0, @puppeteer/browsers 3.2.7), so the
+  // overrides had begun forcing versions down; removed with a clean audit.
   // The MCP Worker's lockfile needs none: its tsx > esbuild edge left with
   // workers-mcp (#1413). Both undici@7 overrides went once wrangler, miniflare
   // and workers-utils pinned a patched 7.30.x (#1510, #1520).
@@ -192,6 +191,49 @@ describe("dependency overrides stay within dependent ranges", () => {
         declaredRange: "^2.0.0",
         resolvedVersion: "1.0.0",
       }),
+    ]);
+  });
+});
+
+// An override whose package left the tree does nothing, and still reads as a
+// security control (the 2026-12-15 report card found two: workers-mcp-server's
+// ip-address and frontend's external-editor). Every override key, nested ones
+// included, must name a package its lockfile still installs.
+function overrideNames(overrides, trail = []) {
+  return Object.entries(overrides ?? {}).flatMap(([key, value]) => {
+    if (key === ".") return [];
+    // "name", "@scope/name", "name@range" or "@scope/name@range".
+    const name = key.startsWith("@") ? key.split("@").slice(0, 2).join("@") : key.split("@")[0];
+    const here = { name, path: [...trail, key].join(" > ") };
+    return typeof value === "object" ? [here, ...overrideNames(value, [...trail, key])] : [here];
+  });
+}
+
+function deadOverrides(manifest, lock) {
+  const installed = new Set(Object.keys(lock.packages ?? {}).map((path) => path.replace(/^.*node_modules\//, "")));
+  return overrideNames(manifest.overrides).filter(({ name }) => !installed.has(name));
+}
+
+describe("dependency overrides still target installed packages", () => {
+  it("has no override for a package its lockfile no longer contains", () => {
+    const dead = LOCKFILES.flatMap((lockfile) => {
+      const dir = dirname(lockfile) === "." ? "" : `${dirname(lockfile)}/`;
+      const manifest = JSON.parse(readFileSync(`${REPO_ROOT}/${dir}package.json`, "utf8"));
+      return deadOverrides(manifest, readLockfile(lockfile)).map(({ path }) => `${lockfile}: ${path}`);
+    });
+    expect(dead, `Overrides with nothing to override; delete them:\n  ${dead.join("\n  ")}`).toEqual([]);
+  });
+
+  it("flags scoped, ranged and nested override keys whose package is absent", () => {
+    const lock = { packages: { "node_modules/present": {}, "node_modules/@scope/kept": {} } };
+    const manifest = {
+      overrides: { present: "1", "@scope/kept@2": "2", gone: "1", "@scope/gone@1": "1", present2: { nested: "1" } },
+    };
+    expect(deadOverrides(manifest, lock).map(({ path }) => path)).toEqual([
+      "gone",
+      "@scope/gone@1",
+      "present2",
+      "present2 > nested",
     ]);
   });
 });

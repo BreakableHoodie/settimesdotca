@@ -133,6 +133,33 @@ describe("POST /api/auth/reset-password (completion)", () => {
     expect(user.password_hash).toBe(oldPasswordHash);
   });
 
+  test("refuses a token used between validation and the atomic claim", async () => {
+    const { env, rawDb } = createTestEnv();
+    rawDb.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(oldPasswordHash, mockUsers.editor.id);
+    const token = await insertToken(rawDb);
+    const storedToken = await hashResetToken(token);
+    const originalPrepare = env.DB.prepare.bind(env.DB);
+    let interleaved = false;
+    env.DB.prepare = (sql) => {
+      if (!interleaved && sql.includes("UPDATE password_reset_tokens")) {
+        interleaved = true;
+        rawDb
+          .prepare("UPDATE password_reset_tokens SET used = 1, used_at = datetime('now') WHERE token = ?")
+          .run(storedToken);
+      }
+      return originalPrepare(sql);
+    };
+
+    const response = await postReset(env, { token, newPassword: NEW_PASSWORD });
+
+    expect(interleaved).toBe(true);
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe("TOKEN_INVALID");
+    expect(rawDb.prepare("SELECT password_hash FROM users WHERE id = ?").get(mockUsers.editor.id).password_hash).toBe(
+      oldPasswordHash,
+    );
+  });
+
   test("an unknown token gets the identical response shape as an already-used token — no existence oracle", async () => {
     const { env, rawDb } = createTestEnv();
     const usedToken = await insertToken(rawDb, { used: 1 });

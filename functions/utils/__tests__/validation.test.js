@@ -686,6 +686,7 @@ describe("normalizeLinkField platform hosts (#1213)", () => {
 
   it.each([
     ["instagram", "https://evil.com/?x=instagram.com"],
+    ["instagram", "https://evilinstagram.com/x"],
     ["facebook", "https://instagram.com.evil.com/x"],
     ["youtube", "https://notfacebook.com/x"],
   ])("rejects bait host %s", (field, value) => {

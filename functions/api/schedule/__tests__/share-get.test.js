@@ -87,6 +87,24 @@ describe("GET /api/schedule/share/[slug]", () => {
     expect(res.status).toBe(404);
   });
 
+  test("returns 404 when SQLite says the share link expired within the current date", async () => {
+    const { env, rawDb } = createTestEnv();
+    const event = insertEvent(rawDb, { status: "published" });
+    insertShareLink(rawDb, {
+      slug: "expirednow",
+      event_id: event.id,
+      expires_at: rawDb.prepare("SELECT datetime('now', '-1 hour') AS expires_at").get().expires_at,
+    });
+
+    const res = await onRequestGet({
+      request: makeRequest("expirednow"),
+      params: { slug: "expirednow" },
+      env,
+    });
+
+    expect(res.status).toBe(404);
+  });
+
   test("returns 400 for invalid slug format", async () => {
     const { env } = createTestEnv();
     const res = await onRequestGet({

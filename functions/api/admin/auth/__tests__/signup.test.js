@@ -232,8 +232,8 @@ describe("admin signup", () => {
     });
 
     const response = await signupHandler.onRequestPost({ request, env });
-    // signup handler returns 400 or 403 for invalid invite codes
-    expect([400, 403]).toContain(response.status);
+    expect(response.status).toBe(403);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM users WHERE email = ?").get("expired@example.com").n).toBe(0);
   });
 
   it("rejects a used invite code (T4)", async () => {
@@ -262,7 +262,33 @@ describe("admin signup", () => {
     });
 
     const response = await signupHandler.onRequestPost({ request, env });
-    expect([400, 403]).toContain(response.status);
+    expect(response.status).toBe(403);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM users WHERE email = ?").get("newuser@example.com").n).toBe(0);
+  });
+
+  it("rejects a revoked invite code before creating a user", async () => {
+    const { env, rawDb } = createTestEnv({ role: "editor" });
+    const revokedCode = "REVOKED-CODE-789";
+    rawDb
+      .prepare("INSERT INTO invite_codes (code, role, expires_at, is_active) VALUES (?, ?, ?, ?)")
+      .run(await hashInviteCode(revokedCode), "editor", daysFromNow(7), 0);
+
+    const response = await signupHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "revoked@example.com",
+          password: "StrongPass1!",
+          name: "Revoked User",
+          inviteCode: revokedCode,
+        }),
+      }),
+      env,
+    });
+
+    expect(response.status).toBe(403);
+    expect(rawDb.prepare("SELECT COUNT(*) AS n FROM users WHERE email = ?").get("revoked@example.com").n).toBe(0);
   });
 
   it("stores activation_token_expires_at with a space separator, no ISO 'T' (SEC-F1 class, #670)", async () => {

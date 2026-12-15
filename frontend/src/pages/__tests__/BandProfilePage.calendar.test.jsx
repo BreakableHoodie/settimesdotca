@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -88,5 +88,24 @@ describe('BandProfilePage — "Add to my calendar" replaces the email follow', (
     fetchPublicJson.mockResolvedValue(profile())
     renderPage('312')
     await expectLinks()
+  })
+
+  it('stores the multi-day event end date when adding a set to the schedule', async () => {
+    window.localStorage.clear()
+    fetchPublicJson.mockReset()
+    fetchPublicJson.mockResolvedValue(
+      profile({
+        upcoming: [{ ...upcoming, event_date: '2099-08-02', event_end_date: '2099-08-04' }],
+      })
+    )
+
+    renderPage('312')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Calendar Band' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add to schedule' }))
+
+    await waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem('selectedBandsByEvent'))
+      expect(stored.__dates__['vol-19']).toBe('2099-08-04')
+    })
   })
 })

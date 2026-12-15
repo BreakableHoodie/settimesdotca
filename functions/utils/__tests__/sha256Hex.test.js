@@ -33,7 +33,11 @@ describe("sha256Hex", () => {
 
 const currentFile = fileURLToPath(import.meta.url);
 const functionsRoot = path.join(path.dirname(currentFile), "../../");
-const DIGEST_CALL = 'crypto.subtle.digest("SHA-256"';
+// Any Web Crypto digest call, matched by syntax rather than spelling: either
+// quote style, whitespace or a line break inside the call, a destructured or
+// aliased `subtle`. Every digest call counts, not only "SHA-256", so a new
+// algorithm cannot slip past either.
+const DIGEST_CALL = /\bsubtle\s*\.\s*digest\s*\(|\bdigest\s*\(\s*["'`]SHA-/g;
 const ALLOWED = {
   "utils/tokens.js": "the canonical lowercase-hex helper",
   "utils/apiKeys.js": "API keys require a base64url digest",
@@ -51,13 +55,17 @@ function walk(dir) {
   return files;
 }
 
+function countDigestCalls(source) {
+  return source.match(DIGEST_CALL)?.length ?? 0;
+}
+
 function digestSites() {
   const sites = new Map();
   for (const absolutePath of walk(functionsRoot)) {
     const relativePath = path.relative(functionsRoot, absolutePath).split(path.sep).join("/");
     if (relativePath.split("/").includes("__tests__")) continue;
     const source = readFileSync(absolutePath, "utf8");
-    const hits = source.split(DIGEST_CALL).length - 1;
+    const hits = countDigestCalls(source);
     if (hits > 0) sites.set(relativePath, hits);
   }
   return sites;
@@ -67,6 +75,27 @@ describe("plain SHA-256 digest ownership", () => {
   it("has no lowercase-hex digest outside the shared helper and documented exceptions", () => {
     const offenders = [...digestSites()].filter(([file]) => !Object.hasOwn(ALLOWED, file));
     expect(offenders, "Move plain SHA-256-to-hex callers to sha256Hex in functions/utils/tokens.js").toEqual([]);
+  });
+
+  it("allows each documented exception exactly one digest call", () => {
+    // A second digest in an allowlisted file is a new implementation the
+    // allowlist reason does not cover.
+    const sites = digestSites();
+    const extra = Object.keys(ALLOWED).filter((file) => (sites.get(file) ?? 0) > 1);
+    expect(extra).toEqual([]);
+  });
+
+  it("recognises every spelling of a digest call", () => {
+    const samples = [
+      'await crypto.subtle.digest("SHA-256", bytes)',
+      "await crypto.subtle.digest('SHA-256', bytes)",
+      "await crypto.subtle.digest(\n    'SHA-256',\n    bytes,\n  )",
+      "await globalThis.crypto.subtle .digest(`SHA-512`, bytes)",
+      "const { subtle } = crypto; await subtle.digest(ALG, bytes)",
+      "const { digest } = crypto.subtle; await digest('SHA-256', bytes)",
+    ];
+    for (const sample of samples) expect(countDigestCalls(sample), sample).toBe(1);
+    expect(countDigestCalls("await crypto.subtle.sign('HMAC', key, bytes)")).toBe(0);
   });
 
   it("keeps every documented exception live", () => {

@@ -4,14 +4,13 @@
 
 import { parseJsonObjectBody } from "../../utils/request.js";
 import { publicEventStatusSql } from "../../utils/eventVisibility.js";
+import { sha256Hex } from "../../utils/tokens.js";
 
 const MAX_USER_SESSION_LENGTH = 128;
 const MAX_PERFORMANCE_IDS = 50;
 
 export async function hashScheduleVisitor(userSession, eventId) {
-  const input = new TextEncoder().encode(`${userSession}|${eventId}`);
-  const digest = await crypto.subtle.digest("SHA-256", input);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(`${userSession}|${eventId}`);
 }
 
 function isSafeSessionId(value) {

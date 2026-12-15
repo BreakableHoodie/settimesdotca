@@ -3,22 +3,13 @@ import { isDevRequest } from "./auth.js";
 import { toSqliteDateTime } from "./authAttempts.js";
 import { logger } from "./logger.js";
 import { getCookie } from "./cookies.js";
+import { sha256Hex } from "./tokens.js";
 
 // __Host- prefix enforces Secure + Path=/ + no Domain, preventing subdomain injection.
 // Must align with the name used in getTrustedDeviceToken's cookie parsing.
 const TRUSTED_DEVICE_COOKIE_NAME_SECURE = "__Host-trusted_device";
 const TRUSTED_DEVICE_COOKIE_NAME_DEV = "trusted_device";
 const TRUSTED_DEVICE_EXPIRY_DAYS = 30;
-
-/**
- * Hash a string using SHA-256, returning hex
- */
-async function sha256Hex(input) {
-  const encoder = new TextEncoder();
-  const hashBuffer = await crypto.subtle.digest("SHA-256", encoder.encode(input));
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /**
  * Constant-time string comparison to prevent timing attacks

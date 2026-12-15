@@ -16,13 +16,13 @@
 // hashed before lookup, so a caller who sends `sha256:...` or `retired:<id>`
 // (the value migration 0071 gives dead rows) is hashed again and matches nothing.
 
+import { sha256Hex } from "./tokens.js";
+
 export const INVITE_CODE_HASH_PREFIX = "sha256:";
 export const INVITE_CODE_DISPLAY_PREFIX_LENGTH = 8;
 
 export async function hashInviteCode(plaintext) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(plaintext)));
-  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${INVITE_CODE_HASH_PREFIX}${hex}`;
+  return `${INVITE_CODE_HASH_PREFIX}${await sha256Hex(String(plaintext))}`;
 }
 
 export function inviteCodePrefix(plaintext) {

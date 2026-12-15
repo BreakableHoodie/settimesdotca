@@ -208,8 +208,17 @@ function diffSnapshots(before, after) {
  * no exemption.
  */
 function touchedHere(name, before, after) {
-  if (!before.reflog || !after.reflog || after.reflog.length < before.reflog.length) return true;
-  const added = after.reflog.slice(0, after.reflog.length - before.reflog.length);
+  if (!before.reflog || !after.reflog) return true;
+  // The old log must survive intact as the tail of the new one. If entries
+  // expired or were rewritten mid-run (`git reflog expire`, `gc`), the new
+  // entries cannot be told apart from the old, so nothing is exempted.
+  const offset = after.reflog.length - before.reflog.length;
+  if (offset < 0) return true;
+  const intact = before.reflog.every(
+    ([sha, subject], i) => after.reflog[offset + i]?.[0] === sha && after.reflog[offset + i]?.[1] === subject,
+  );
+  if (!intact) return true;
+  const added = after.reflog.slice(0, offset);
   if (added.some(([, subject]) => subject?.startsWith("checkout:") && subject.endsWith(` to ${name}`))) return true;
   const from = before.refs.get(name);
   const to = after.refs.get(name);

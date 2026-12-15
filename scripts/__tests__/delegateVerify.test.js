@@ -122,4 +122,22 @@ describe("delegate-verify and other worktrees (#1600)", () => {
     expect(stderr).toContain("README");
     expect(code).toBe(0);
   });
+
+  test("a reflog expired mid-run exempts nothing (#1608 review)", () => {
+    // Expiring the old entries and adding one leaves the length unchanged; a
+    // length-only check would see no new entries and exempt the move.
+    const { code } = verify(
+      repo,
+      [
+        `git -C "${other}" switch -q --detach`,
+        "git reflog expire --expire=now --all",
+        "git switch -q main",
+        "git commit -q --allow-empty -m after-expiry",
+        "git switch -q feature",
+        `git -C "${other}" switch -q main`,
+      ].join(" && "),
+    );
+
+    expect(code).toBe(3);
+  });
 });

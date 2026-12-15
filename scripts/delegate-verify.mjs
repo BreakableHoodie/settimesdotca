@@ -41,12 +41,23 @@
 
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 
 const USAGE = `Usage: node scripts/delegate-verify.mjs [--allow-empty] -- <command> [args...]`;
 
 function git(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
+}
+
+/**
+ * `git status --porcelain` output with its leading space intact. git() trims
+ * both ends, which turned the first " M path" line into "M path": its status
+ * code and path both shifted by one character, so an edit to that
+ * already-modified file hashed as "unreadable" before and after and went
+ * unseen, a false exit 2.
+ */
+function porcelainStatus() {
+  return execFileSync("git", ["status", "--porcelain", "-uall"], { encoding: "utf8" }).trimEnd();
 }
 
 /**
@@ -85,12 +96,58 @@ function branchRefs() {
   return refs;
 }
 
+/**
+ * Branches checked out in ANOTHER worktree of this repository (#1600).
+ *
+ * Branch refs are shared by every worktree, so a commit made in a different
+ * checkout during the run moves a ref here too. Counting that as the
+ * delegate's work let a delegate that did nothing pass as exit 0 whenever
+ * anything else committed in parallel, and made a `git pull` on main in the
+ * main checkout look like the delegate moving main (exit 3). A delegate
+ * working in THIS checkout cannot commit on a branch checked out elsewhere
+ * (git refuses to check it out twice), so movement there is not its work.
+ */
+function branchesHeldElsewhere() {
+  const here = realpathSync(git(["rev-parse", "--show-toplevel"]));
+  const held = new Set();
+  let path = null;
+  for (const line of git(["worktree", "list", "--porcelain"]).split("\n")) {
+    if (line.startsWith("worktree ")) {
+      const raw = line.slice("worktree ".length);
+      try {
+        path = realpathSync(raw);
+      } catch {
+        path = raw; // a pruned worktree's directory may be gone
+      }
+    } else if (line.startsWith("branch refs/heads/") && path !== here) {
+      held.add(line.slice("branch refs/heads/".length));
+    }
+  }
+  return held;
+}
+
+/**
+ * This checkout's own HEAD reflog, newest first: `[sha, subject]` pairs.
+ * Every worktree keeps a separate HEAD reflog (branch reflogs are shared), so
+ * it is the record of what THIS checkout did, whoever holds a branch now.
+ */
+function headReflog() {
+  try {
+    const out = git(["reflog", "show", "--format=%H%x09%gs", "HEAD"]);
+    return out ? out.split("\n").map((line) => line.split("\t")) : [];
+  } catch {
+    return null; // no reflog: nothing can be exempted (see touchedHere)
+  }
+}
+
 function snapshot() {
-  const status = git(["status", "--porcelain", "-uall"]);
+  const status = porcelainStatus();
   return {
     head: git(["rev-parse", "HEAD"]),
     branch: git(["rev-parse", "--abbrev-ref", "HEAD"]),
     refs: branchRefs(),
+    heldElsewhere: branchesHeldElsewhere(),
+    reflog: headReflog(),
     status,
     // Hashes MUST be read here, not when the snapshots are compared. Comparing
     // later would hash whatever is on disk at that moment, so both snapshots
@@ -145,6 +202,37 @@ function diffSnapshots(before, after) {
   return changed.sort((x, y) => x.path.localeCompare(y.path));
 }
 
+/**
+ * Did this checkout check out `name`, or make any commit now on it, during the
+ * run? Without a usable reflog the answer is "yes": an unprovable exemption is
+ * no exemption.
+ */
+function touchedHere(name, before, after) {
+  if (!before.reflog || !after.reflog) return true;
+  // The old log must survive intact as the tail of the new one. If entries
+  // expired or were rewritten mid-run (`git reflog expire`, `gc`), the new
+  // entries cannot be told apart from the old, so nothing is exempted.
+  const offset = after.reflog.length - before.reflog.length;
+  if (offset < 0) return true;
+  const intact = before.reflog.every(
+    ([sha, subject], i) => after.reflog[offset + i]?.[0] === sha && after.reflog[offset + i]?.[1] === subject,
+  );
+  if (!intact) return true;
+  const added = after.reflog.slice(0, offset);
+  if (added.some(([, subject]) => subject?.startsWith("checkout:") && subject.endsWith(` to ${name}`))) return true;
+  const from = before.refs.get(name);
+  const to = after.refs.get(name);
+  if (!to) return false; // a deleted ref has no new commits to attribute
+  const range = from ? `${from}..${to}` : to;
+  let newCommits;
+  try {
+    newCommits = new Set(git(["rev-list", "--max-count=1000", range]).split("\n").filter(Boolean));
+  } catch {
+    return true;
+  }
+  return added.some(([sha]) => newCommits.has(sha));
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const sep = argv.indexOf("--");
@@ -191,12 +279,27 @@ function main() {
     // Walk the UNION of before and after. Iterating only `after` misses a
     // deleted ref, and deleting main is at least as bad as moving it.
     const refNames = new Set([...before.refs.keys(), ...after.refs.keys()]);
+    // Held elsewhere BOTH before and after, AND never touched by this
+    // checkout during the run. Holding a branch at both ends is not enough: a
+    // delegate can free main from the other worktree, commit on it here, and
+    // hand it back, so the hold looks unbroken (#1608 review). This checkout's
+    // own HEAD reflog records any checkout of, or commit on, the branch.
+    const heldElsewhere = new Set(
+      [...before.heldElsewhere].filter((name) => after.heldElsewhere.has(name) && !touchedHere(name, before, after)),
+    );
     const refDelta = [];
+    const movedElsewhere = [];
     for (const name of refNames) {
       const from = before.refs.get(name);
       const to = after.refs.get(name);
       if (from === to) continue;
-      refDelta.push({ name, from, to, kind: !from ? "added" : !to ? "deleted" : "updated" });
+      const delta = { name, from, to, kind: !from ? "added" : !to ? "deleted" : "updated" };
+      (heldElsewhere.has(name) ? movedElsewhere : refDelta).push(delta);
+    }
+    for (const { name, from, to } of movedElsewhere) {
+      console.error(
+        `NOTE: ${name} moved in another worktree (${from ? from.slice(0, 7) : "(absent)"} -> ${to ? to.slice(0, 7) : "(deleted)"}); not the delegate's work, ignored.`,
+      );
     }
 
     const protectedDelta = refDelta.filter((d) => PROTECTED_BRANCHES.has(d.name));

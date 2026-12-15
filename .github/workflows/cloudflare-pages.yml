@@ -245,12 +245,19 @@ jobs:
           path: frontend/dist
 
       - name: Deploy Pages assets
+        id: pages_deploy
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PAGES_API_TOKEN }}
           PAGES_PROJECT: ${{ env.PAGES_PROJECT_NAME }}
           PAGES_BRANCH: ${{ needs.resolve-release.outputs.pages_branch }}
-        run: ./frontend/node_modules/.bin/wrangler pages deploy frontend/dist --project-name "$PAGES_PROJECT" --branch "$PAGES_BRANCH"
+        run: |
+          set -o pipefail
+          ./frontend/node_modules/.bin/wrangler pages deploy frontend/dist --project-name "$PAGES_PROJECT" --branch "$PAGES_BRANCH" 2>&1 | tee "$RUNNER_TEMP/pages-deploy.log"
+          # The deployment's own id, from "Take a peek over at https://<id>.<project>.pages.dev".
+          # A commit is not unique (a rerun deploys it again), so the guard matches on this.
+          short_id=$(grep -oE 'https://[0-9a-f]{8}\.[a-z0-9-]+\.pages\.dev' "$RUNNER_TEMP/pages-deploy.log" | head -1 | sed -E 's#^https://([0-9a-f]{8})\..*#\1#' || true)
+          echo "short_id=$short_id" >> "$GITHUB_OUTPUT"
 
       - name: Verify the deployment kept its Functions
         env:
@@ -259,6 +266,7 @@ jobs:
           PAGES_PROJECT: ${{ env.PAGES_PROJECT_NAME }}
           DEPLOY_ENV: ${{ needs.resolve-release.outputs.environment_name }}
           COMMIT_SHA: ${{ github.sha }}
+          DEPLOYMENT_SHORT_ID: ${{ steps.pages_deploy.outputs.short_id }}
         run: node scripts/pages-functions-guard.mjs
 
   smoke:

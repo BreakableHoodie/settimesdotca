@@ -11,6 +11,7 @@ const ENV = {
   PAGES_PROJECT: "settimesdotca",
   DEPLOY_ENV: "production",
   COMMIT_SHA: "commit-sha",
+  DEPLOYMENT_SHORT_ID: "deployment-short",
 };
 
 function deployment(overrides = {}) {
@@ -75,7 +76,7 @@ describe("Pages Functions deployment guard", () => {
       }),
     ]);
 
-    const result = await guard({ sleep: noSleep, env: ENV, fetch: fake.fetch });
+    const result = await guard({ sleep: noSleep, env: { ...ENV, DEPLOYMENT_SHORT_ID: "bad" }, fetch: fake.fetch });
 
     expect(result.code).toBe(1);
     expect(fake.calls).toHaveLength(2);
@@ -104,7 +105,7 @@ describe("Pages Functions deployment guard", () => {
     expect(result.lines.join("\n")).not.toContain("manual rollback");
   });
 
-  it("judges the newest deployment when several share the commit", async () => {
+  it("judges this deployment by its own id when a rerun shares the commit", async () => {
     const fake = fakeFetch([
       deployment({ id: "older-good", short_id: "older", created_on: "2026-12-14T12:00:00.000Z" }),
       deployment({
@@ -115,20 +116,48 @@ describe("Pages Functions deployment guard", () => {
       }),
     ]);
 
-    const result = await guard({ sleep: noSleep, env: ENV, fetch: fake.fetch });
+    const result = await guard({ sleep: noSleep, env: { ...ENV, DEPLOYMENT_SHORT_ID: "newer" }, fetch: fake.fetch });
 
     expect(result.code).toBe(1);
     expect(fake.calls).toHaveLength(2);
     expect(fake.calls[1].url).toContain("older-good/rollback");
   });
 
-  it("fails when no deployment matches the commit", async () => {
-    const fake = fakeFetch([deployment({ deployment_trigger: { metadata: { commit_hash: "other" } } })]);
+  it("never approves an older deployment of the same commit while this one is unlisted", async () => {
+    // A rerun: the older deployment of this commit is healthy and listed; the
+    // new one (broken or not) is not listed yet. Approving the older one would
+    // let a broken new deployment through.
+    const fake = fakeFetch([deployment({ id: "older-good", short_id: "older" })]);
+
+    const result = await guard({ sleep: noSleep, env: { ...ENV, DEPLOYMENT_SHORT_ID: "newer" }, fetch: fake.fetch });
+
+    expect(result.code).toBe(1);
+    expect(result.lines.join("\n")).toContain("newer is not listed");
+    expect(fake.calls).toHaveLength(3); // listed, then retried twice
+    expect(fake.calls.every((call) => call.options.method !== "POST")).toBe(true);
+  });
+
+  it("refuses a listed deployment of a different commit", async () => {
+    const fake = fakeFetch([
+      deployment({ uses_functions: false, deployment_trigger: { metadata: { commit_hash: "other" } } }),
+    ]);
 
     const result = await guard({ sleep: noSleep, env: ENV, fetch: fake.fetch });
 
     expect(result.code).toBe(1);
-    expect(fake.calls).toHaveLength(3); // listed, then retried twice
+    expect(fake.calls.every((call) => call.options.method !== "POST")).toBe(true);
+  });
+
+  it.each([null, undefined])("never rolls back when uses_functions is %s", async (value) => {
+    const fake = fakeFetch([
+      deployment({ uses_functions: value }),
+      deployment({ id: "older-good", short_id: "older-good", created_on: "2026-12-14T12:00:00.000Z" }),
+    ]);
+
+    const result = await guard({ sleep: noSleep, env: ENV, fetch: fake.fetch });
+
+    expect(result.code).toBe(1);
+    expect(result.lines.join("\n")).toContain("not rolled back");
     expect(fake.calls.every((call) => call.options.method !== "POST")).toBe(true);
   });
 
@@ -159,7 +188,7 @@ describe("Pages Functions deployment guard", () => {
       deployment({ id: "older-good", short_id: "older-good", created_on: "2026-12-14T12:00:00.000Z" }),
     ]);
 
-    const result = await guard({ sleep: noSleep, env: ENV, fetch: fake.fetch });
+    const result = await guard({ sleep: noSleep, env: { ...ENV, DEPLOYMENT_SHORT_ID: "bad" }, fetch: fake.fetch });
 
     expect(result.code).toBe(1);
     expect(result.lines.join("\n")).toContain("newer is newer; not rolling back");
@@ -215,11 +244,20 @@ describe("Pages Functions deployment guard", () => {
 
   it("places the guard step immediately after the Pages deploy step", () => {
     const workflow = readFileSync(join(REPO_ROOT, ".github/workflows/cloudflare-pages.yml"), "utf8");
-    const deployIndex = workflow.indexOf("run: ./frontend/node_modules/.bin/wrangler pages deploy");
+    const deployIndex = workflow.indexOf("wrangler pages deploy frontend/dist");
     const guardIndex = workflow.indexOf("- name: Verify the deployment kept its Functions");
 
     expect(deployIndex).toBeGreaterThan(-1);
     expect(guardIndex).toBeGreaterThan(deployIndex);
-    expect(workflow.slice(deployIndex, guardIndex)).toMatch(/run: .*wrangler pages deploy[^\n]*\n\s*$/);
+    // Nothing runs between the deploy and the guard.
+    expect(workflow.slice(deployIndex, guardIndex)).not.toMatch(/\n\s*- name:/);
+    // A failed deploy must not be masked by the tee, and the guard is handed
+    // the deployment's own id.
+    const deployStep = workflow.slice(workflow.lastIndexOf("- name:", deployIndex), guardIndex);
+    expect(deployStep).toContain("set -o pipefail");
+    expect(deployStep).toContain('echo "short_id=$short_id" >> "$GITHUB_OUTPUT"');
+    expect(workflow.slice(guardIndex, guardIndex + 800)).toContain(
+      "DEPLOYMENT_SHORT_ID: ${{ steps.pages_deploy.outputs.short_id }}",
+    );
   });
 });

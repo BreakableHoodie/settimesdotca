@@ -5,7 +5,14 @@ const API_ROOT = "https://api.cloudflare.com/client/v4/accounts";
 const REQUEST_TIMEOUT_MS = 20_000;
 
 function requiredEnv(env) {
-  const names = ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "PAGES_PROJECT", "DEPLOY_ENV", "COMMIT_SHA"];
+  const names = [
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_API_TOKEN",
+    "PAGES_PROJECT",
+    "DEPLOY_ENV",
+    "COMMIT_SHA",
+    "DEPLOYMENT_SHORT_ID",
+  ];
   const missing = names.filter((name) => typeof env[name] !== "string" || env[name].length === 0);
   return missing;
 }
@@ -86,7 +93,7 @@ export async function guard({
         throw new Error("Cloudflare API returned an invalid deployment list");
       }
       deployments = body.result;
-      if (deployments.some((d) => d?.deployment_trigger?.metadata?.commit_hash === env.COMMIT_SHA)) break;
+      if (deployments.some((d) => d?.short_id === env.DEPLOYMENT_SHORT_ID)) break;
       if (attempt < listAttempts) await sleep(retryDelayMs);
     }
   } catch (error) {
@@ -97,18 +104,39 @@ export async function guard({
   }
 
   try {
-    const matching = deployments.filter(
-      (deployment) => deployment?.deployment_trigger?.metadata?.commit_hash === env.COMMIT_SHA,
-    );
-    if (matching.length === 0) {
-      return { code: 1, lines: [`::error::no Pages deployment found for commit ${env.COMMIT_SHA}`] };
+    // Judge THIS deployment, by its own id: a commit is not unique, and a
+    // rerun of the same commit leaves an older deployment with the same hash.
+    const current = deployments.find((deployment) => deployment?.short_id === env.DEPLOYMENT_SHORT_ID);
+    if (!current) {
+      return {
+        code: 1,
+        lines: [`::error::deployment ${env.DEPLOYMENT_SHORT_ID} is not listed; production status is unknown`],
+      };
     }
-    const current = matching.sort((a, b) => deploymentTime(b) - deploymentTime(a))[0];
+    if (current.deployment_trigger?.metadata?.commit_hash !== env.COMMIT_SHA) {
+      return {
+        code: 1,
+        lines: [
+          `::error::deployment ${env.DEPLOYMENT_SHORT_ID} is not commit ${env.COMMIT_SHA}; production status is unknown`,
+        ],
+      };
+    }
     if (typeof current.id !== "string" || current.id.length === 0) {
       throw new Error("matching deployment has no id");
     }
     if (current.uses_functions === true) {
       return { code: 0, lines: [`ok: ${deploymentLabel(current)} has Functions`] };
+    }
+    // The API declares the field optional and nullable: only an explicit
+    // false proves Functions are missing. Anything else is unknown, never a
+    // reason to roll back a release that may be healthy.
+    if (current.uses_functions !== false) {
+      return {
+        code: 1,
+        lines: [
+          `::error::${deploymentLabel(current)} does not report uses_functions; production status is unknown, not rolled back`,
+        ],
+      };
     }
 
     const currentTime = deploymentTime(current);

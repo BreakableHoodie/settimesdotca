@@ -617,6 +617,8 @@ npm test         # from repo root
 
 Runs locally in a few seconds, Apple Silicon included; prefer it over waiting on CI.
 
+**Backend tests draw TOTP secrets through a filter** (`functions/__tests__/setup/totpSecrets.js`, a `setupFiles` entry): the real `generateTotpSecret`, minus the ~1-in-1,000 draws whose codes repeat within the steps a test can reach. A repeat makes `verifyTotpStep` correctly report the higher step, which failed step assertions at random (#1552). Production is untouched. A secret made any other way (random bytes encoded by hand) is not filtered.
+
 ### Frontend unit tests
 
 ```bash

@@ -68,7 +68,12 @@ describe("_headers document CSPs (#1583)", () => {
 
   it("allow the inline theme script by its current hash", () => {
     const html = readFileSync(join(FRONTEND, "index.html"), "utf8");
-    const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    // The bytes between the literal tags are what the browser hashes, and the
+    // only attribute-less <script> in the file is the theme script.
+    const inline = html
+      .split("<script>")
+      .slice(1)
+      .map((part) => part.slice(0, part.indexOf("</script>")));
     expect(inline).toHaveLength(1);
     const hash = `'sha256-${createHash("sha256").update(inline[0]).digest("base64")}'`;
     for (const { directives } of policies) expect(directives.get("script-src")).toContain(hash);

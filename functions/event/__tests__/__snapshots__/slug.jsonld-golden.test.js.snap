@@ -44,14 +44,6 @@ exports[`JSON-LD golden snapshot — /event/[slug] > MusicEvent + BreadcrumbList
     "url": "https://tickets.example.com/vol-17",
     "validFrom": "2026-07-01",
   },
-  "organizer": {
-    "@type": "Organization",
-    "name": "SetTimes",
-    "sameAs": [
-      "https://www.instagram.com/settimes.ca",
-    ],
-    "url": "https://settimes.ca",
-  },
   "performer": [
     {
       "@type": "MusicGroup",

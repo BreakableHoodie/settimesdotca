@@ -2835,6 +2835,16 @@ export const MUTATIONS = [
     replace: "  if (false) {",
     tests: ["functions/scheduled/__tests__/email-canary.test.js"],
   },
+  {
+    id: "event-jsonld-no-settimes-organizer-fallback",
+    invariant:
+      "CLAUDE.md 'SSR owns identity meta and JSON-LD' — an event with no presenter publishes no organizer, never SetTimes by default (#1593)",
+    file: "functions/event/[slug].js",
+    find: "    : undefined;\n  // created_at is stored as SQLite",
+    replace:
+      '    : { "@type": "Organization", name: "SetTimes", url: CANONICAL_HOST };\n  // created_at is stored as SQLite',
+    tests: ["functions/event/__tests__/slug.presenter-age.test.js"],
+  },
 ];
 
 // ============================================================================

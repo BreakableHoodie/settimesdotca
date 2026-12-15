@@ -3,11 +3,11 @@ import { onRequest } from "../[slug].js";
 import { createTestEnv, insertEvent, insertBand, insertVenue } from "../../api/test-utils.js";
 
 // #1063: /event/[slug] JSON-LD reflects age_restriction and presented_by.
-//   - presented_by set    -> organizer is the presenting org (SetTimes default replaced)
+//   - presented_by set    -> organizer is the presenting org
 //   - age_restriction set -> audience.requiredMinAge emitted (NOT typicalAgeRange:
 //     schema.org typicalAgeRange means target audience, not a legal entry bar)
 //   - all-ages            -> NO audience key at all
-//   - neither set         -> SetTimes organizer default, and no audience key
+//   - neither set         -> NO organizer key (#1593: never SetTimes by default), no audience key
 // The last assertion is deliberately an ABSENCE assertion (the bug class is a
 // null leaking a key/missing value into structured data), not just presence
 // when set.
@@ -67,7 +67,7 @@ function fetchMusicEvent(context) {
 }
 
 describe("/event/[slug] JSON-LD — presenter & age restriction (#1063)", () => {
-  test("presented_by replaces the SetTimes organizer", async () => {
+  test("presented_by is the organizer", async () => {
     const { env, rawDb } = createTestEnv();
     env.PUBLIC_DATA_PUBLISH_ENABLED = "true";
     seedEvent(rawDb, "organizer-presented", { presented_by: "Oktoberfest KW" });
@@ -108,17 +108,17 @@ describe("/event/[slug] JSON-LD — presenter & age restriction (#1063)", () => 
     const { res, musicEvent } = await fetchMusicEvent(makeContext({ env, slug: "typical-age" }));
     expect(res.status).toBe(200);
     expect(musicEvent.audience).toEqual({ "@type": "PeopleAudience", requiredMinAge: 19 });
-    expect(musicEvent.organizer.name).toBe("SetTimes");
+    expect(musicEvent).not.toHaveProperty("organizer");
   });
 
-  test("neither set: SetTimes organizer, NO audience key", async () => {
+  test("neither set: NO organizer key, NO audience key", async () => {
     const { env, rawDb } = createTestEnv();
     env.PUBLIC_DATA_PUBLISH_ENABLED = "true";
     seedEvent(rawDb, "neither-set");
 
     const { res, musicEvent } = await fetchMusicEvent(makeContext({ env, slug: "neither-set" }));
     expect(res.status).toBe(200);
-    expect(musicEvent.organizer.name).toBe("SetTimes");
+    expect(musicEvent).not.toHaveProperty("organizer");
     expect(musicEvent).not.toHaveProperty("audience");
   });
 });

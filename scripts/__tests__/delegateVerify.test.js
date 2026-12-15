@@ -112,4 +112,14 @@ describe("delegate-verify and other worktrees (#1600)", () => {
 
     expect(code).toBe(3);
   });
+
+  test("an edit to the first already-modified file counts as work", () => {
+    // " M README" is the only (so the first) porcelain line; trimming the
+    // whole output once shifted its path by a character.
+    writeFileSync(join(repo, "README"), "dirty before the run\n");
+    const { code, stderr } = verify(repo, "echo edited-by-delegate >> README");
+
+    expect(stderr).toContain("README");
+    expect(code).toBe(0);
+  });
 });

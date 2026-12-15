@@ -50,6 +50,17 @@ function git(args) {
 }
 
 /**
+ * `git status --porcelain` output with its leading space intact. git() trims
+ * both ends, which turned the first " M path" line into "M path": its status
+ * code and path both shifted by one character, so an edit to that
+ * already-modified file hashed as "unreadable" before and after and went
+ * unseen, a false exit 2.
+ */
+function porcelainStatus() {
+  return execFileSync("git", ["status", "--porcelain", "-uall"], { encoding: "utf8" }).trimEnd();
+}
+
+/**
  * `git status --porcelain` covers tracked modifications AND untracked files,
  * which matters: a delegate that creates a brand-new file has done real work,
  * and a `git diff`-only check would call that a no-op.
@@ -130,7 +141,7 @@ function headReflog() {
 }
 
 function snapshot() {
-  const status = git(["status", "--porcelain", "-uall"]);
+  const status = porcelainStatus();
   return {
     head: git(["rev-parse", "HEAD"]),
     branch: git(["rev-parse", "--abbrev-ref", "HEAD"]),

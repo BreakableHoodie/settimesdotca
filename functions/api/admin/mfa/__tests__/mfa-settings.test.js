@@ -354,6 +354,50 @@ describe("admin mfa settings", () => {
     expect(user.totp_secret).toBeTruthy();
   });
 
+  it("a disable that proved the old factor does not wipe a re-enrolment committed mid-request (#1606)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { env, headers, rawDb } = createTestEnv({ role: "viewer" });
+    const setupRes = await mfaSetupHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/mfa/setup", {
+        method: "POST",
+        headers: buildAuthHeaders(headers),
+        body: JSON.stringify({}),
+      }),
+      env,
+    });
+    const { secret } = await setupRes.json();
+    const enableRes = await mfaEnableHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/mfa/enable", {
+        method: "POST",
+        headers: buildAuthHeaders(headers),
+        body: JSON.stringify({ code: await generateTotpCode(secret) }),
+      }),
+      env,
+    });
+    adoptSessionFrom(enableRes, headers);
+    advanceOneTotpStep();
+    const originalBatch = env.DB.batch.bind(env.DB);
+    env.DB.batch = (statements) => {
+      rawDb.prepare("UPDATE users SET totp_secret = 'test-reenrolled-secret' WHERE id = 3").run();
+      return originalBatch(statements);
+    };
+
+    const response = await mfaDisableHandler.onRequestPost({
+      request: new Request("https://example.test/api/admin/mfa/disable", {
+        method: "POST",
+        headers: buildAuthHeaders(headers),
+        body: JSON.stringify({ code: await generateTotpCode(secret) }),
+      }),
+      env,
+    });
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("MFA_SETUP_CHANGED");
+    const user = rawDb.prepare("SELECT totp_enabled, totp_secret FROM users WHERE id = 3").get();
+    expect(user.totp_enabled).toBe(1);
+    expect(user.totp_secret).toBe("test-reenrolled-secret");
+  });
+
   // Enable reads the pending secret, verifies the code, then writes. A
   // competing write that commits in between must win (#1253 review). Each
   // test commits it immediately before the named statement executes.

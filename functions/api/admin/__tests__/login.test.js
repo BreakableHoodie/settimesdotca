@@ -269,3 +269,187 @@ describe("login — MFA challenge branch", () => {
     expect(challenges.c).toBe(0);
   });
 });
+
+// #1606: the 2FA decision is made on the factor as read BEFORE the PBKDF2
+// verify. If the owner enrols in that window, a password-only login must not
+// end with a session (the full access enrolment exists to deny), and must not
+// sign the owner out on its way to failing.
+describe("login — factor changed mid-login (#1606)", () => {
+  const RECHECK_SQL = "SELECT 1 FROM users WHERE id = ? AND totp_enabled IS ?";
+
+  function enrolOnRecheck(env, rawDb, userId, whichCall) {
+    const originalPrepare = env.DB.prepare.bind(env.DB);
+    let calls = 0;
+    env.DB.prepare = (sql) => {
+      if (sql.includes(RECHECK_SQL)) {
+        calls += 1;
+        if (calls === whichCall) {
+          rawDb
+            .prepare("UPDATE users SET totp_enabled = 1, totp_secret = 'test-enrolled-secret' WHERE id = ?")
+            .run(userId);
+        }
+      }
+      return originalPrepare(sql);
+    };
+    return () => calls;
+  }
+
+  function insertOwnerSession(rawDb, userId) {
+    rawDb
+      .prepare("INSERT INTO lucia_sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
+      .run(testSessionKey(crypto.randomUUID()), userId, Math.floor(Date.now() / 1000) + 3600);
+  }
+
+  const sessionCount = (rawDb, userId) =>
+    rawDb.prepare("SELECT COUNT(*) AS c FROM lucia_sessions WHERE user_id = ?").get(userId).c;
+
+  test("enrolment before the first re-check: 409, no session issued, the owner's session kept", async () => {
+    const rawDb = createTestDB();
+    insertUser(rawDb, { email: "enrols-early@test", hash: passwordHash });
+    const userId = rawDb.prepare("SELECT id FROM users WHERE email = ?").get("enrols-early@test").id;
+    insertOwnerSession(rawDb, userId);
+    const env = makeEnv(rawDb);
+    const calls = enrolOnRecheck(env, rawDb, userId, 1);
+
+    const response = await postLogin(env, { email: "enrols-early@test", password: TEST_PASSWORD });
+
+    expect(calls()).toBe(1);
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("SIGN_IN_STATE_CHANGED");
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(sessionCount(rawDb, userId)).toBe(1);
+  });
+
+  test("enrolment after the session is created: 409 and the new session is withdrawn", async () => {
+    const rawDb = createTestDB();
+    insertUser(rawDb, { email: "enrols-late@test", hash: passwordHash });
+    const userId = rawDb.prepare("SELECT id FROM users WHERE email = ?").get("enrols-late@test").id;
+    const env = makeEnv(rawDb);
+    const calls = enrolOnRecheck(env, rawDb, userId, 2);
+
+    const response = await postLogin(env, { email: "enrols-late@test", password: TEST_PASSWORD });
+
+    expect(calls()).toBe(2);
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("SIGN_IN_STATE_CHANGED");
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(sessionCount(rawDb, userId)).toBe(0);
+  });
+
+  test("an unchanged factor still signs in", async () => {
+    const rawDb = createTestDB();
+    insertUser(rawDb, { email: "steady@test", hash: passwordHash });
+    const userId = rawDb.prepare("SELECT id FROM users WHERE email = ?").get("steady@test").id;
+    const env = makeEnv(rawDb);
+
+    const response = await postLogin(env, { email: "steady@test", password: TEST_PASSWORD });
+
+    expect(response.status).toBe(200);
+    expect(sessionCount(rawDb, userId)).toBe(1);
+  });
+
+  test("a password reset during the password check: 409, no session, the owner's session kept", async () => {
+    const rawDb = createTestDB();
+    insertUser(rawDb, { email: "reset-mid-login@test", hash: passwordHash });
+    const userId = rawDb.prepare("SELECT id FROM users WHERE email = ?").get("reset-mid-login@test").id;
+    insertOwnerSession(rawDb, userId);
+    const env = makeEnv(rawDb);
+    const originalPrepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => {
+      if (sql.includes(RECHECK_SQL)) {
+        rawDb.prepare("UPDATE users SET password_hash = 'test-hash-after-reset' WHERE id = ?").run(userId);
+      }
+      return originalPrepare(sql);
+    };
+
+    const response = await postLogin(env, { email: "reset-mid-login@test", password: TEST_PASSWORD });
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("SIGN_IN_STATE_CHANGED");
+    expect(sessionCount(rawDb, userId)).toBe(1);
+  });
+
+  test("the opportunistic rehash never overwrites a password reset that landed mid-login", async () => {
+    // A hash below DEFAULT_ITERATIONS, built in the stored format, so login
+    // takes the rehash path.
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(TEST_PASSWORD), "PBKDF2", false, [
+      "deriveBits",
+    ]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt, iterations: 50_000, hash: "SHA-256" },
+      key,
+      256,
+    );
+    const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+    const lowIterationHash = `pbkdf2$50000$${b64(salt)}$${b64(bits)}`;
+
+    const rawDb = createTestDB();
+    insertUser(rawDb, { email: "rehash-race@test", hash: lowIterationHash });
+    const userId = rawDb.prepare("SELECT id FROM users WHERE email = ?").get("rehash-race@test").id;
+    const env = makeEnv(rawDb);
+    const originalPrepare = env.DB.prepare.bind(env.DB);
+    let rehashSeen = false;
+    env.DB.prepare = (sql) => {
+      if (sql.startsWith("UPDATE users SET password_hash = ?")) {
+        rehashSeen = true;
+        rawDb.prepare("UPDATE users SET password_hash = 'test-hash-after-reset' WHERE id = ?").run(userId);
+      }
+      return originalPrepare(sql);
+    };
+
+    const response = await postLogin(env, { email: "rehash-race@test", password: TEST_PASSWORD });
+
+    expect(rehashSeen).toBe(true);
+    expect(rawDb.prepare("SELECT password_hash FROM users WHERE id = ?").get(userId).password_hash).toBe(
+      "test-hash-after-reset",
+    );
+    expect(response.status).toBe(409);
+    expect(sessionCount(rawDb, userId)).toBe(0);
+  }, 15_000);
+
+  test("a 2FA user: a reset during the password check leaves no challenge to complete", async () => {
+    const rawDb = createTestDB();
+    insertUser(rawDb, {
+      email: "mfa-reset-mid-login@test",
+      hash: passwordHash,
+      totpEnabled: 1,
+      totpSecret: "JBSWY3DPEHPK3PXP",
+    });
+    const userId = rawDb.prepare("SELECT id FROM users WHERE email = ?").get("mfa-reset-mid-login@test").id;
+    const env = makeEnv(rawDb);
+    const originalPrepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => {
+      if (sql.includes(RECHECK_SQL)) {
+        rawDb.prepare("UPDATE users SET password_hash = 'test-hash-after-reset' WHERE id = ?").run(userId);
+      }
+      return originalPrepare(sql);
+    };
+
+    const response = await postLogin(env, { email: "mfa-reset-mid-login@test", password: TEST_PASSWORD });
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("SIGN_IN_STATE_CHANGED");
+    expect(rawDb.prepare("SELECT COUNT(*) AS c FROM mfa_challenges WHERE user_id = ?").get(userId).c).toBe(0);
+  });
+
+  test("a 2FA user whose legacy secret is re-encrypted during login still gets a challenge", async () => {
+    // The re-encryption changes totp_secret's bytes, not the factor: the
+    // re-check must compare against the value this request wrote.
+    const rawDb = createTestDB();
+    insertUser(rawDb, {
+      email: "mfa-reencrypt@test",
+      hash: passwordHash,
+      totpEnabled: 1,
+      totpSecret: "JBSWY3DPEHPK3PXP",
+    });
+    const env = { ...makeEnv(rawDb), MFA_TOTP_ENCRYPTION_KEY: "test-totp-encryption-key" };
+
+    const response = await postLogin(env, { email: "mfa-reencrypt@test", password: TEST_PASSWORD });
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).mfaRequired).toBe(true);
+    const stored = rawDb.prepare("SELECT totp_secret FROM users WHERE email = ?").get("mfa-reencrypt@test").totp_secret;
+    expect(stored).not.toBe("JBSWY3DPEHPK3PXP");
+  });
+});

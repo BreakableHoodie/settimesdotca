@@ -197,14 +197,29 @@ export async function onRequestPost(context) {
     );
   }
 
-  await DB.batch([
+  // Bound to the factor this request verified (#1606), like every other
+  // factor writer: a re-enrolment or reset committing mid-request must not be
+  // wiped by a disable that proved the OLD factor. The device delete may run
+  // regardless; removing trusted devices never widens access.
+  const [cleared] = await DB.batch([
     DB.prepare(
       `UPDATE users
        SET totp_enabled = 0, totp_secret = NULL, totp_pending_secret = NULL, backup_codes = NULL, totp_last_step = NULL
-       WHERE id = ?`,
-    ).bind(userId),
+       WHERE id = ? AND totp_enabled = 1 AND totp_secret IS ?`,
+    ).bind(userId, user.totp_secret ?? null),
     DB.prepare("DELETE FROM trusted_devices WHERE user_id = ?").bind(userId),
   ]);
+  if (cleared?.meta?.changes === 0) {
+    await settleQuietly(DB, attemptId, { success: false, failureReason: "mfa_changed" });
+    return new Response(
+      JSON.stringify({
+        error: "Conflict",
+        code: "MFA_SETUP_CHANGED",
+        message: "Two-factor setup changed while this request was running. Reload and try again.",
+      }),
+      { status: 409, headers: { "Content-Type": "application/json" } },
+    );
+  }
 
   await settleQuietly(DB, attemptId, { success: true });
 

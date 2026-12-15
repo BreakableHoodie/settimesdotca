@@ -1696,6 +1696,15 @@ export const MUTATIONS = [
     tests: ["functions/api/admin/mfa/__tests__/mfa-settings.test.js"],
   },
   {
+    id: "mfa-disable-bound-to-verified-factor",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — disabling 2FA writes only over the factor it verified, so a re-enrolment committing mid-request is not wiped (#1606)",
+    file: "functions/api/admin/mfa/disable.js",
+    find: "       WHERE id = ? AND totp_enabled = 1 AND totp_secret IS ?`,",
+    replace: "       WHERE id = ? AND (1 OR totp_secret IS ?)`,",
+    tests: ["functions/api/admin/mfa/__tests__/mfa-settings.test.js"],
+  },
+  {
     id: "mfa-disable-revokes-trusted-devices-atomically",
     invariant:
       "CLAUDE.md 'D1 transactions: no BEGIN/COMMIT, but DB.batch() is atomic' — disabling MFA and revoking trusted devices commit together",
@@ -1712,6 +1721,60 @@ export const MUTATIONS = [
     find: '      DB.prepare("DELETE FROM trusted_devices WHERE user_id = ?").bind(userId),',
     replace: '      DB.prepare("DELETE FROM trusted_devices WHERE user_id = ? AND 0").bind(userId),',
     tests: ["functions/api/admin/users/__tests__/reset-password.test.js"],
+  },
+  {
+    id: "login-rehash-never-overwrites-a-reset",
+    invariant:
+      "CLAUDE.md 'PBKDF2, not bcrypt' — login's opportunistic rehash is bound to the hash it read, so a reset landing mid-login is never undone (#1606 review)",
+    file: "functions/api/admin/auth/login.js",
+    find: 'WHERE id = ? AND password_hash = ?")',
+    replace: 'WHERE id = ? AND (1 OR password_hash = ?)")',
+    tests: ["functions/api/admin/__tests__/login.test.js"],
+  },
+  {
+    id: "login-refuses-when-password-changed",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — a password reset committing during login's password check leaves that login with no session (#1606 review)",
+    file: "functions/api/admin/auth/login.js",
+    find: 'AND totp_secret IS ? AND password_hash IS ?",',
+    replace: 'AND totp_secret IS ? AND (1 OR password_hash IS ?)",',
+    tests: ["functions/api/admin/__tests__/login.test.js"],
+  },
+  {
+    id: "login-withdraws-challenge-when-credentials-changed",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — a reset or factor change landing during a 2FA user's password check leaves no MFA challenge to complete (#1606 review)",
+    file: "functions/api/admin/auth/login.js",
+    find: '      if (!(await credentialsUnchanged())) {\n        await DB.prepare("DELETE FROM mfa_challenges',
+    replace: '      if (false) {\n        await DB.prepare("DELETE FROM mfa_challenges',
+    tests: ["functions/api/admin/__tests__/login.test.js"],
+  },
+  {
+    id: "login-recheck-follows-own-secret-reencryption",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — login's re-check compares against the secret it re-encrypted, so a legacy-secret 2FA login is not falsely refused (#1606 review)",
+    file: "functions/api/admin/auth/login.js",
+    find: "if (reencrypted?.meta?.changes !== 0) currentSecret = totpSecretState.encryptedSecret;",
+    replace: "void reencrypted;",
+    tests: ["functions/api/admin/__tests__/login.test.js"],
+  },
+  {
+    id: "login-refuses-when-factor-changed",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — a login whose 2FA read went stale (the owner enrolled during the password check) issues no session and signs nobody out (#1606)",
+    file: "functions/api/admin/auth/login.js",
+    find: '  if (!(await credentialsUnchanged())) {\n      logger.warn("login refused',
+    replace: '  if (false) {\n      logger.warn("login refused',
+    tests: ["functions/api/admin/__tests__/login.test.js"],
+  },
+  {
+    id: "login-withdraws-session-when-factor-changed",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — a factor change committing after login creates its session withdraws that session (#1606)",
+    file: "functions/api/admin/auth/login.js",
+    find: "    if (!(await credentialsUnchanged())) {\n      await lucia.invalidateSession(session.id);",
+    replace: "    if (false) {\n      await lucia.invalidateSession(session.id);",
+    tests: ["functions/api/admin/__tests__/login.test.js"],
   },
   {
     id: "mfa-enable-bound-to-verified-secret",

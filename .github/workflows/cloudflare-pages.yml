@@ -252,6 +252,15 @@ jobs:
           PAGES_BRANCH: ${{ needs.resolve-release.outputs.pages_branch }}
         run: ./frontend/node_modules/.bin/wrangler pages deploy frontend/dist --project-name "$PAGES_PROJECT" --branch "$PAGES_BRANCH"
 
+      - name: Verify the deployment kept its Functions
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PAGES_API_TOKEN }}
+          PAGES_PROJECT: ${{ env.PAGES_PROJECT_NAME }}
+          DEPLOY_ENV: ${{ needs.resolve-release.outputs.environment_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: node scripts/pages-functions-guard.mjs
+
   smoke:
     name: Post-deploy smoke checks
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}

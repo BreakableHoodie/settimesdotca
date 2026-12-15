@@ -304,4 +304,22 @@ describe("Pages Functions deployment guard", () => {
     expect(calls.filter((call) => call.url.includes("page="))).toHaveLength(1);
     expect(calls.every((call) => call.options.method !== "POST")).toBe(true);
   });
+
+  it("keeps the diagnosis when a later page cannot be read", async () => {
+    const calls = [];
+    const fetch = async (url, options = {}) => {
+      calls.push({ url, options });
+      if (url.includes("page=")) return response({}, false);
+      return response({ success: true, result: [deployment({ uses_functions: false })] });
+    };
+
+    const result = await guard({ sleep: noSleep, env: ENV, fetch });
+    const text = result.lines.join("\n");
+
+    expect(result.code).toBe(1);
+    expect(text).toContain("deployment-short has no Functions");
+    expect(text).toContain("HTTP 500");
+    expect(text).toContain("manual rollback");
+    expect(calls.every((call) => call.options.method !== "POST")).toBe(true);
+  });
 });

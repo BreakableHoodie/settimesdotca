@@ -157,7 +157,20 @@ export async function guard({
     // healthy one off the first page. Look further back before declaring that
     // no automatic recovery exists.
     for (let page = 2; !rollbackTarget && isProduction && page <= MAX_PAGES; page += 1) {
-      const body = await requestJson(fetchImpl, `${deploymentsUrl}&page=${page}`, env.CLOUDFLARE_API_TOKEN);
+      let body;
+      try {
+        body = await requestJson(fetchImpl, `${deploymentsUrl}&page=${page}`, env.CLOUDFLARE_API_TOKEN);
+      } catch (error) {
+        // The diagnosis stands; only the search for a target failed.
+        return {
+          code: 1,
+          lines: [
+            `::error::${deploymentLabel(current)} has no Functions; could not read older deployments (${errorText(error)})`,
+            "::error::check which deployment production serves before rolling back by hand",
+            ...manualRollbackLines(),
+          ],
+        };
+      }
       if (!Array.isArray(body.result) || body.result.length === 0) break;
       rollbackTarget = pickTarget(body.result);
     }

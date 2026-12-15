@@ -167,3 +167,26 @@ Most of this is Cloudflare-side state that can be silently undone, with nothing 
 - Removed 2026-08-29; do not recreate: `dev.settimes.ca` (a dead tunnel), the unused `ADMIN_PASSWORD`/`MASTER_PASSWORD` Pages vars, and the empty `bandcrawl-db` D1. To check whether a D1 is empty, query `sqlite_master`; the API's `num_tables` is wrong.
 
 Before-and-after evidence, the redirect rule and DMARC reasoning: `docs/field-notes/cloudflare-settings.md`.
+
+## A deployment recorded without its Functions (2026-12-15, #1610)
+
+Twice in one day, `wrangler pages deploy` compiled and uploaded the Functions
+bundle and exited 0, and Cloudflare still recorded the new production
+deployment with `uses_functions: false`. Every `/api/*` route then served the
+SPA shell (200 `text/html`) until the next deploy, for four hours. The
+wrangler version, command and upload log were identical to the healthy
+deploys either side; Cloudflare's one incident that day (Workers API errors,
+18:34-18:47 UTC) covers neither deploy, so the cause is unknown.
+
+The post-deploy smoke checks caught it within a minute both times; nothing
+acted on the red job. Since then the deploy job runs
+`scripts/pages-functions-guard.mjs` straight after `wrangler pages deploy`. It
+reads the new deployment's `uses_functions` from the Pages API and, in
+production, rolls back to the newest earlier deployment that has Functions
+and a successful stage, then fails the job. It never rolls back past a newer
+deployment, and fails closed when the API cannot answer.
+
+To inspect a deployment by hand: `GET /accounts/{id}/pages/projects/settimesdotca/deployments?env=production`
+(each entry has `uses_functions`, `latest_stage.status` and
+`deployment_trigger.metadata.commit_hash`). A broken deployment keeps
+serving the shell at its own `https://<short_id>.longweekend-bandcrawl.pages.dev` URL.

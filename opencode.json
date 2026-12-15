@@ -121,7 +121,7 @@
       "subtask": true
     },
     "deploy-prod": {
-      "template": "Run the production deployment. REMINDER: ALLOW_ADMIN_SIGNUP must never be set in production. Build frontend first with 'npm --prefix frontend run build', then deploy with 'npx wrangler pages deploy frontend/dist --project-name settimesdotca --branch main'",
+      "template": "Run the production deployment. Build frontend first with 'npm --prefix frontend run build', then deploy with 'npx wrangler pages deploy frontend/dist --project-name settimesdotca --branch main'",
       "description": "Deploy to production",
       "subtask": true
     },

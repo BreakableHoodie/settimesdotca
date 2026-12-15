@@ -11,7 +11,7 @@ Region, ON. Fan-facing (schedule builder, band profiles, archives) and admin too
  priority. The most recent edition, **Long Weekend Band Crawl Vol. 18 — October 11, 2026**, ran
  and was archived on 2026-10-13. No edition is published; the site is **between seasons**, with
  the next edition expected in February 2027. Event-driven surfaces have 0 upcoming events and
- 10 past events; the iCal feed has 0 VEVENTs because it joins performances. When the next edition
+ a first page of 10 past events (20 archived); the iCal feed has 0 VEVENTs because it joins performances. When the next edition
  is published with no lineup, that same iCal zero means "lineup not announced", not "between
  seasons". See `season_state` in the canon before calling any such zero a bug.
 

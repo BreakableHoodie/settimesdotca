@@ -244,6 +244,41 @@ describe("Admin venues API - Validation", () => {
   });
 });
 
+describe("Admin venues API - non-string address fields", () => {
+  it.each([
+    ["address_line1", 12345],
+    ["city", { x: 1 }],
+    ["postal_code", 90210],
+  ])("PUT refuses a non-string %s with 400 and writes nothing", async (field, value) => {
+    const { env, rawDb, headers } = createTestEnv({ role: "admin" });
+    const v = insertVenue(rawDb, { name: "Typed Venue" });
+    const before = rawDb.prepare("SELECT * FROM venues WHERE id = ?").get(v.id);
+
+    const req = new Request(`https://example.test/api/admin/venues/${v.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ name: "Typed Venue", [field]: value }),
+    });
+    const res = await venueIdHandler.onRequestPut({ request: req, env });
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.message).toMatch(/must be a string/);
+    expect(rawDb.prepare("SELECT * FROM venues WHERE id = ?").get(v.id)).toEqual(before);
+  });
+
+  it("PUT still accepts null to clear an address field", async () => {
+    const { env, rawDb, headers } = createTestEnv({ role: "admin" });
+    const v = insertVenue(rawDb, { name: "Null Venue" });
+    const req = new Request(`https://example.test/api/admin/venues/${v.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ name: "Null Venue", address_line2: null }),
+    });
+    const res = await venueIdHandler.onRequestPut({ request: req, env });
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("Admin venues API - Conflicts", () => {
   it("cannot delete venue with bands attached", async () => {
     const { env, rawDb, headers } = createTestEnv({ role: "admin" });

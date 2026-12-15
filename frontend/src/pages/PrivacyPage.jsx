@@ -161,7 +161,7 @@ export default function PrivacyPage() {
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 pr-4">Admin action log</td>
+                    <td className="py-2 pr-4">Admin action log (actions, IP address)</td>
                     <td className="py-2">1 year</td>
                   </tr>
                 </tbody>
@@ -210,13 +210,18 @@ export default function PrivacyPage() {
                 <code className="text-accent-400 text-sm">scheduleSessionId</code> — an anonymous session identifier
                 sent with selected sets when schedule-build metrics are recorded
               </li>
-              <li>Saved route state used for navigation continuity</li>
               <li>Privacy banner acknowledgement</li>
             </ul>
             <p className="mt-3">
-              Theme, filter, tip and saved route state stay on your device. Your selected sets are sent when
-              schedule-build metrics are recorded or when you create a share link. The random schedule session id is
-              sent only with schedule-build metrics, never with a share link.
+              Theme, filter and tip choices stay on your device. Your selected sets are sent when schedule-build metrics
+              are recorded or when you create a share link. The random schedule session id is sent only with
+              schedule-build metrics, never with a share link.
+            </p>
+            <p className="mt-3">
+              We also use your browser&apos;s session storage, which is cleared when the tab closes, for technical
+              flags: whether this visit was already counted (
+              <code className="text-accent-400 text-sm">settimes_visit_sent</code>) and, in the organiser area, the
+              active tab, filters, an unsaved event-wizard draft and the idle sign-out notice.
             </p>
           </section>
 

@@ -87,6 +87,28 @@ describe("GET /api/schedule/share/[slug]", () => {
     expect(res.status).toBe(404);
   });
 
+  test("returns 404 when SQLite says the share link expired within the current date", async () => {
+    const { env, rawDb } = createTestEnv();
+    const event = insertEvent(rawDb, { status: "published" });
+    insertShareLink(rawDb, {
+      slug: "expirednow",
+      event_id: event.id,
+      // In the past but on today's date at any hour: one hour ago, clamped to
+      // the start of the day, so a date-only comparison would still serve it.
+      expires_at: rawDb
+        .prepare("SELECT datetime(max(julianday('now', '-1 hour'), julianday('now', 'start of day'))) AS expires_at")
+        .get().expires_at,
+    });
+
+    const res = await onRequestGet({
+      request: makeRequest("expirednow"),
+      params: { slug: "expirednow" },
+      env,
+    });
+
+    expect(res.status).toBe(404);
+  });
+
   test("returns 400 for invalid slug format", async () => {
     const { env } = createTestEnv();
     const res = await onRequestGet({

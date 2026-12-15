@@ -2762,6 +2762,70 @@ export const MUTATIONS = [
     replace: "const parts = args.map(arg => String(arg).split(':')[0])",
     tests: ["src/test/__tests__/consoleNoiseGuard.test.js"],
   },
+  {
+    id: "csrf-protects-patch-admin-routes",
+    invariant:
+      "CLAUDE.md 'Security Notes' — every state-changing admin method, including PATCH, requires a valid CSRF token before the handler writes",
+    file: "functions/utils/csrf.js",
+    find: 'if (!["POST", "PUT", "DELETE", "PATCH"].includes(method)) {',
+    replace: 'if (!["POST", "PUT", "DELETE"].includes(method)) {',
+    tests: ["functions/api/admin/__tests__/sessionIdsHashed.test.js"],
+  },
+  {
+    id: "mfa-verify-invalidates-preexisting-sessions",
+    invariant:
+      "CLAUDE.md 'Security Notes' — completing MFA login invalidates every pre-existing session before issuing the new session",
+    file: "functions/api/admin/auth/mfa/verify.js",
+    find: "    await lucia.invalidateUserSessions(challenge.user_id);",
+    replace: "    void challenge.user_id;",
+    tests: ["functions/api/admin/auth/__tests__/mfa.test.js"],
+  },
+  {
+    id: "reset-token-claim-rechecks-unused-state",
+    invariant:
+      "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — the completion claim is conditional on the token still being unused",
+    file: "functions/api/auth/reset-password-complete.js",
+    find: "WHERE id = ? AND used = 0",
+    replace: "WHERE id = ?",
+    tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
+  },
+  {
+    id: "band-profile-saves-event-end-date",
+    invariant:
+      "CLAUDE.md 'Schedule Storage (localStorage)' — selecting a multi-day set stores the event end date for stale detection",
+    stack: "frontend",
+    file: "src/pages/BandProfilePage.jsx",
+    find: "        saveSelectedBands(eventSlug, Array.from(currentSet), performance.event_end_date || performance.event_date)",
+    replace: "        saveSelectedBands(eventSlug, Array.from(currentSet), performance.event_date)",
+    tests: ["src/pages/__tests__/BandProfilePage.calendar.test.jsx"],
+  },
+  {
+    id: "share-link-expiry-is-enforced",
+    invariant:
+      "CLAUDE.md 'Metrics & Analytics' — expired share links are not readable, even when expiry and current time share a date",
+    file: "functions/api/schedule/share/[slug].js",
+    find: "WHERE sl.slug = ? AND sl.expires_at > datetime('now')",
+    replace: "WHERE sl.slug = ?",
+    tests: ["functions/api/schedule/__tests__/share-get.test.js"],
+  },
+  {
+    id: "platform-host-boundary-requires-dot",
+    invariant:
+      "CLAUDE.md 'Artist link presence: bandFields.js' — platform URL validation accepts the platform host and its subdomains, not a host that merely ends with the platform name",
+    file: "functions/utils/validation/urls.js",
+    find: "host.endsWith(`.${allowedHost}`)",
+    replace: "host.endsWith(allowedHost)",
+    tests: ["functions/utils/__tests__/validation.test.js"],
+  },
+  {
+    id: "deactivated-admin-session-is-refused",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — an authenticated admin request is refused when the session user's account is inactive",
+    file: "functions/api/admin/_middleware.js",
+    find: "  if (!user.isActive) {",
+    replace: "  if (false) {",
+    tests: ["functions/api/admin/__tests__/sessionIdsHashed.test.js"],
+  },
 ];
 
 // ============================================================================

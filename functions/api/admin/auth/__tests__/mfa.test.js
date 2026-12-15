@@ -45,6 +45,11 @@ describe("admin mfa", () => {
     const encryptedSecret = await encryptTotpSecret(secret, env);
     rawDb.prepare("UPDATE users SET totp_secret = ?, totp_enabled = 1 WHERE id = 1").run(encryptedSecret);
 
+    const previousSession = crypto.randomUUID();
+    rawDb
+      .prepare("INSERT INTO lucia_sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
+      .run(testSessionKey(previousSession), 1, Math.floor(Date.now() / 1000) + 3600);
+
     const mfaToken = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
     rawDb
@@ -72,6 +77,8 @@ describe("admin mfa", () => {
 
     const session = rawDb.prepare("SELECT * FROM lucia_sessions WHERE user_id = ?").get(1);
     expect(session).toBeTruthy();
+    expect(rawDb.prepare("SELECT COUNT(*) AS count FROM lucia_sessions WHERE user_id = ?").get(1).count).toBe(1);
+    expect(session.id).not.toBe(testSessionKey(previousSession));
 
     const challenge = rawDb.prepare("SELECT used FROM mfa_challenges WHERE token = ?").get(testSessionKey(mfaToken));
     expect(challenge.used).toBe(1);

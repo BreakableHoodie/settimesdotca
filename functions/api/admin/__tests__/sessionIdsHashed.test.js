@@ -17,6 +17,7 @@ import { onRequest } from "../_middleware.js";
 import * as loginHandler from "../auth/login.js";
 import * as logoutHandler from "../auth/logout.js";
 import * as mfaVerifyHandler from "../auth/mfa/verify.js";
+import * as userItemHandler from "../users/[id].js";
 import * as sessionsHandler from "../sessions.js";
 import * as revokeAllHandler from "../sessions/revoke-all.js";
 
@@ -166,6 +167,35 @@ describe("login and MFA verify store only digests (#1488)", () => {
 });
 
 describe("CSRF stays bound to the cookie token (#1488)", () => {
+  test.each([
+    ["missing", undefined],
+    ["wrong", "not-the-session-token"],
+  ])("rejects a PATCH through the real admin handler when the CSRF token is %s", async (_label, csrf) => {
+    const { env, rawDb, sessionId } = createTestEnv({ role: "admin" });
+    const before = rawDb.prepare("SELECT name FROM users WHERE id = ?").get(2);
+    const headers = {
+      Cookie: `session_token=${sessionId}${csrf ? `; csrf_token=${csrf}` : ""}`,
+      "Content-Type": "application/json",
+      ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+    };
+    const context = {
+      request: new Request("https://example.test/api/admin/users/2", {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ name: "Should Not Persist" }),
+      }),
+      env,
+      params: { id: "2" },
+      data: {},
+    };
+    context.next = () => userItemHandler.onRequestPatch(context);
+
+    const response = await onRequest(context);
+
+    expect(response.status).toBe(403);
+    expect(rawDb.prepare("SELECT name FROM users WHERE id = ?").get(2)).toEqual(before);
+  });
+
   test("a CSRF token minted for the session token validates on a mutating request", async () => {
     const { env, sessionId } = createTestEnv({ role: "viewer" });
     const request = new Request("https://example.test/api/admin/x", { method: "POST" });
@@ -207,6 +237,17 @@ describe("CSRF stays bound to the cookie token (#1488)", () => {
       url: "https://example.test/api/admin/sessions/revoke-all",
     });
     expect(second.next).toHaveBeenCalled();
+  });
+
+  test("rejects an active-looking session after its account is deactivated", async () => {
+    const { env, rawDb, sessionId } = createTestEnv({ role: "viewer" });
+    rawDb.prepare("UPDATE users SET is_active = 0 WHERE id = ?").run(3);
+
+    const { response, next } = await viaMiddleware(env, { token: sessionId });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Account deactivated" });
+    expect(next).not.toHaveBeenCalled();
   });
 });
 

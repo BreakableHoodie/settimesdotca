@@ -5,6 +5,9 @@ export default defineConfig({
     globals: true,
     environment: "node",
     testTimeout: 10000,
+    // Drops the ~1-in-a-million TOTP secrets whose codes repeat on nearby
+    // steps, which made step assertions fail at random (#1552).
+    setupFiles: ["functions/__tests__/setup/totpSecrets.js"],
     server: {
       deps: {
         inline: ["better-sqlite3"],

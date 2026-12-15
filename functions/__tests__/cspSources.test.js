@@ -27,7 +27,7 @@ const ALLOWED_WILDCARDS = new Set(["/embed/* frame-ancestors"]);
 
 function documentPolicies() {
   const policies = [];
-  let path = null;
+  let path;
   for (const line of readFileSync(HEADERS_FILE, "utf8").split("\n")) {
     if (/^\S/.test(line) && !line.startsWith("#")) path = line.trim();
     const match = line.match(/^\s+Content-Security-Policy:\s*(.+)$/);

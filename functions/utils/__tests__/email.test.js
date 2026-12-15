@@ -12,7 +12,7 @@
 // No real network calls: every test stubs `globalThis.fetch` directly and
 // restores it in afterEach.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isEmailConfigured, sendEmail } from "../email.js";
+import { EMAIL_SEND_TIMEOUT_MS, isEmailConfigured, sendEmail } from "../email.js";
 
 const PAYLOAD = {
   to: "fan@example.com",
@@ -412,4 +412,41 @@ describe("sendEmail — Resend", () => {
       reason: "resend_fetch_error",
     });
   });
+});
+
+// #1594: a provider that never answers must fail the send, not hold the
+// request open until the runtime kills it. The deadline itself cannot be
+// waited out in a unit test (AbortSignal.timeout uses an internal timer that
+// fake timers do not drive), so each test hands the provider an already-fired
+// deadline and a fetch that hangs until its signal aborts, like a stalled
+// connection does.
+describe("sendEmail — a stalled provider times out (#1594)", () => {
+  it.each([
+    ["postmark", { POSTMARK_API_TOKEN: "postmark-test-token" }, "postmark_fetch_error"],
+    ["mailchannels", {}, "mailchannels_fetch_error"],
+    ["resend", { RESEND_API_KEY: "resend-test-key" }, "resend_fetch_error"],
+  ])(
+    "%s: a hung request ends as undelivered",
+    async (provider, keys, reason) => {
+      const timeoutSpy = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation(() => AbortSignal.abort(new DOMException("timed out", "TimeoutError")));
+      const fetchSpy = vi.fn(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            if (!init?.signal) return; // no deadline: hangs forever, and the test times out
+            if (init.signal.aborted) reject(init.signal.reason);
+            init.signal.addEventListener("abort", () => reject(init.signal.reason));
+          }),
+      );
+      vi.stubGlobal("fetch", fetchSpy);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const result = await sendEmail({ EMAIL_PROVIDER: provider, EMAIL_FROM: "noreply@settimes.ca", ...keys }, PAYLOAD);
+
+      expect(timeoutSpy).toHaveBeenCalledWith(EMAIL_SEND_TIMEOUT_MS);
+      expect(result).toMatchObject({ delivered: false, reason });
+    },
+    2000,
+  );
 });

@@ -33,6 +33,9 @@ export function base32Bytes(secret) {
 export function hotpSync(secret, step) {
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(step));
+  // SHA-1 is not a choice here: it is TOTP's HMAC (RFC 6238 default), which
+  // authenticator apps and utils/totp.js use; this helper must match them.
+  // nosemgrep: crypto-weak-algorithm
   const mac = createHmac("sha1", base32Bytes(secret)).update(counter).digest();
   const offset = mac[mac.length - 1] & 0x0f;
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");

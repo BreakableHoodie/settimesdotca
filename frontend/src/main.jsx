@@ -8,6 +8,7 @@ import EventsPage from './pages/EventsPage.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { measurePageLoad } from './utils/performance'
 import { installStaleChunkReload } from './utils/staleChunkReload'
+import { shouldRegisterServiceWorker } from './utils/serviceWorkerScope'
 import './index.css'
 
 // Eager above: only the two primary fan-flow routes — the homepage (`/`,
@@ -68,7 +69,7 @@ function LoadingFallback() {
 // chunk has gone, instead of stranding the fan on an error page (#1349).
 installStaleChunkReload()
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && shouldRegisterServiceWorker(window.location.pathname)) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(err => console.error('SW registration failed:', err))
   })

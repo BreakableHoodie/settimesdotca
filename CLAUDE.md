@@ -895,8 +895,9 @@ There are **two** CSPs, and the one the browser enforces on a page is **not** th
 For the `_headers` document CSP:
 
 - **No `'unsafe-inline'`** in `script-src`; the one inline script is allowed by hash (next bullet). The only third-party script origin is Cloudflare Web Analytics, and no third-party frame origin is allowed (#1431).
+- **`img-src` names its hosts: `'self' data: blob: https://band-photos.settimes.ca`**, never a bare `https:` (#1583, ZAP 10055). Band photos, posters and their `/cdn-cgi/image/` resizes all come from the photo host; a new image host is added to the same test, by name. The embed's `worker-src 'none'` is why `main.jsx` skips service-worker registration under `/embed/` (`utils/serviceWorkerScope.js`).
 - **`Cross-Origin-Embedder-Policy: require-corp` must NOT be set** — it blocks cross-origin subresources that send no `Cross-Origin-Resource-Policy`, and band photos are served from another origin (`BAND_PHOTOS_PUBLIC_URL`, `band-photos.settimes.ca`). The app also needs no cross-origin isolation.
-- **The inline theme-flash `<script>` in `frontend/index.html`** is allowed by a `'sha256-…'` hash in `script-src`. **If you edit that script, regenerate the hash** (sha256 of the exact built script body, base64) or it silently stops running and a theme flash returns. No test covers this — verify by building and hashing `dist/index.html`.
+- **The inline theme-flash `<script>` in `frontend/index.html`** is allowed by a `'sha256-…'` hash in `script-src`. **If you edit that script, regenerate the hash** (sha256 of the exact built script body, base64) or it silently stops running and a theme flash returns. `functions/__tests__/cspSources.test.js` hashes the script in `frontend/index.html` (Vite leaves it byte-for-byte) and requires that hash in **every** document policy: the embed's lacked it until #1583, so the script was blocked on every embed load.
 - **Cloudflare Rocket Loader must stay DISABLED** for the zone. It inline-executes `<script>` tags, which strict CSP blocks. A code-split Vite SPA gains nothing from it.
 
 ### Where Cloudflare-facing settings actually live

@@ -2704,6 +2704,36 @@ export const MUTATIONS = [
     tests: ["src/pages/__tests__/EventRecapPage.afterMidnightCancelled.test.jsx"],
   },
   {
+    id: "csp-img-src-no-any-https-host",
+    invariant:
+      "CLAUDE.md 'Content-Security-Policy (strict, no `unsafe-inline`) — TWO sources' \u2014 document img-src names the photo host, never a bare https: (#1583)",
+    file: "frontend/public/_headers",
+    find: "img-src 'self' data: blob: https://band-photos.settimes.ca; script-src 'self' https://static.cloudflareinsights.com 'sha256-AthfpLUxHMTHKKJhjnay6WvKZb8lWKmb3ca+GM+ZrkI='; connect-src 'self' https://*.settimes.ca https://cloudflareinsights.com https://static.cloudflareinsights.com; object-src 'none'; frame-ancestors 'none'",
+    replace:
+      "img-src 'self' data: https: blob:; script-src 'self' https://static.cloudflareinsights.com 'sha256-AthfpLUxHMTHKKJhjnay6WvKZb8lWKmb3ca+GM+ZrkI='; connect-src 'self' https://*.settimes.ca https://cloudflareinsights.com https://static.cloudflareinsights.com; object-src 'none'; frame-ancestors 'none'",
+    tests: ["functions/__tests__/cspSources.test.js"],
+  },
+  {
+    id: "csp-embed-allows-theme-script",
+    invariant:
+      "CLAUDE.md 'Content-Security-Policy (strict, no `unsafe-inline`) — TWO sources' \u2014 every document CSP, the embed's included, allows the inline theme script by hash (#1583)",
+    file: "frontend/public/_headers",
+    find: "https://static.cloudflareinsights.com 'sha256-AthfpLUxHMTHKKJhjnay6WvKZb8lWKmb3ca+GM+ZrkI='; connect-src 'self' https://*.settimes.ca https://cloudflareinsights.com https://static.cloudflareinsights.com; object-src 'none'; frame-ancestors *",
+    replace:
+      "https://static.cloudflareinsights.com; connect-src 'self' https://*.settimes.ca https://cloudflareinsights.com https://static.cloudflareinsights.com; object-src 'none'; frame-ancestors *",
+    tests: ["functions/__tests__/cspSources.test.js"],
+  },
+  {
+    id: "fe-sw-not-registered-on-embed",
+    invariant:
+      "CLAUDE.md 'Content-Security-Policy (strict, no `unsafe-inline`) — TWO sources' \u2014 the app does not register its service worker where the embed CSP refuses workers (#1583)",
+    stack: "frontend",
+    file: "src/utils/serviceWorkerScope.js",
+    find: "return !pathname.startsWith(EMBED_PATH_PREFIX)",
+    replace: "return true",
+    tests: ["src/utils/__tests__/serviceWorkerScope.test.js"],
+  },
+  {
     id: "fe-console-noise-unmocked-fetch",
     invariant:
       "CLAUDE.md 'Test console noise fails the test' \u2014 an unmocked fetch URL logged by a component fails its test (#1577)",

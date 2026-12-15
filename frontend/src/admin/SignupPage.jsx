@@ -4,10 +4,12 @@ import PasswordStrength from '../components/PasswordStrength'
 import { FIELD_LIMITS, validatePasswordStrength } from '../utils/validation'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { safeExternalHref } from '../utils/urlSafety'
+import useUrlSecret from '../utils/useUrlSecret'
 
 export default function SignupPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const inviteCode = useUrlSecret('code')
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -23,22 +25,22 @@ export default function SignupPage() {
   const [resendStatus, setResendStatus] = useState({ loading: false, message: '' })
 
   useEffect(() => {
-    const inviteCode = searchParams.get('code') || ''
+    const code = inviteCode || ''
     const email = searchParams.get('email') || ''
     const name = searchParams.get('name') || ''
     const first = searchParams.get('first') || ''
     const last = searchParams.get('last') || ''
-    if (inviteCode || email || name || first || last) {
+    if (code || email || name || first || last) {
       const nameParts = name.trim().split(/\s+/).filter(Boolean)
       setFormData(prev => ({
         ...prev,
-        inviteCode: inviteCode || prev.inviteCode,
+        inviteCode: code || prev.inviteCode,
         email: email || prev.email,
         firstName: first || prev.firstName || nameParts[0] || '',
         lastName: last || prev.lastName || nameParts.slice(1).join(' ') || '',
       }))
     }
-  }, [searchParams])
+  }, [inviteCode, searchParams])
 
   useEffect(() => {
     if (!formData.confirmPassword && !formData.password) {

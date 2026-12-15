@@ -220,8 +220,9 @@ describe("Invite codes are stored hashed (#1334)", () => {
   it("GET returns neither the plaintext nor the stored digest, for invites made by either route", async () => {
     const { env, headers, rawDb, viaCodes, viaUsers } = await createViaBothRoutes();
     const plaintext = viaCodes.inviteCode.code;
-    const urlCode = new URL(viaUsers.inviteUrl).searchParams.get("code");
+    const urlCode = new URLSearchParams(new URL(viaUsers.inviteUrl).hash.slice(1)).get("code");
     expect(urlCode).toBeTruthy();
+    expect(new URL(viaUsers.inviteUrl).searchParams.has("code")).toBe(false);
 
     const res = await inviteCodesHandler.onRequestGet({
       request: new Request("https://example.test/api/admin/invite-codes", { headers }),
@@ -242,7 +243,9 @@ describe("Invite codes are stored hashed (#1334)", () => {
 
   it("POST /users returns an explicit invite projection with no digest and no plaintext", async () => {
     const { viaUsers } = await createViaBothRoutes();
-    const urlCode = new URL(viaUsers.inviteUrl).searchParams.get("code");
+    const inviteUrl = new URL(viaUsers.inviteUrl);
+    const urlCode = new URLSearchParams(inviteUrl.hash.slice(1)).get("code");
+    expect(inviteUrl.searchParams.has("code")).toBe(false);
     const serialised = JSON.stringify(viaUsers.invite);
     expect(serialised).not.toContain("sha256:");
     expect(serialised).not.toContain(urlCode);
@@ -256,7 +259,7 @@ describe("Invite codes are stored hashed (#1334)", () => {
 
   it("no audit row carries the plaintext or the digest", async () => {
     const { rawDb, viaCodes, viaUsers } = await createViaBothRoutes();
-    const urlCode = new URL(viaUsers.inviteUrl).searchParams.get("code");
+    const urlCode = new URLSearchParams(new URL(viaUsers.inviteUrl).hash.slice(1)).get("code");
     const audit = JSON.stringify(rawDb.prepare("SELECT * FROM audit_log").all());
     expect(audit).not.toContain(viaCodes.inviteCode.code);
     expect(audit).not.toContain(urlCode);
@@ -297,7 +300,7 @@ describe("Invite codes are stored hashed (#1334)", () => {
   it("deleting the invited user does not reopen the invite (used_at survives the FK SET NULL)", async () => {
     const { env, rawDb, headers, viaUsers } = await createViaBothRoutes();
     const id = viaUsers.invite.id;
-    const code = new URL(viaUsers.inviteUrl).searchParams.get("code");
+    const code = new URLSearchParams(new URL(viaUsers.inviteUrl).hash.slice(1)).get("code");
 
     expect((await signup(env, code, "hash-check@test.com")).status).toBe(201);
     const user = rawDb.prepare("SELECT id FROM users WHERE email = ?").get("hash-check@test.com");

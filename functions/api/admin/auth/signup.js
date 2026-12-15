@@ -355,7 +355,7 @@ export async function onRequestPost(context) {
 
     const baseUrl = getPublicBaseUrl(env);
     const activationUrl = new URL("/activate", baseUrl);
-    activationUrl.searchParams.set("token", activationToken);
+    activationUrl.hash = new URLSearchParams({ token: activationToken }).toString();
 
     let emailResult = { delivered: false, reason: "not_configured" };
     logger.debug("checking email configuration for activation email", {

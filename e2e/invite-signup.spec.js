@@ -39,7 +39,8 @@ test("an invited user can complete signup", async ({ page, browser }) => {
 
   // Only the code: the URL is built from the PUBLIC base URL, which can name
   // the production host. The signup must hit the deployment under test.
-  const code = new URL(await page.getByLabel("Invite URL").inputValue()).searchParams.get("code");
+  const inviteUrl = new URL(await page.getByLabel("Invite URL").inputValue());
+  const code = new URLSearchParams(inviteUrl.hash.slice(1)).get("code");
   expect(code, "the invite URL carries a code").toBeTruthy();
 
   // The invitee is someone else: a signed-out context. Inside Playwright Test,
@@ -50,7 +51,7 @@ test("an invited user can complete signup", async ({ page, browser }) => {
   const invitee = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   try {
     const signup = await invitee.newPage();
-    await signup.goto(new URL(`/admin/signup?code=${encodeURIComponent(code)}`, base).toString());
+    await signup.goto(new URL(`/admin/signup#code=${encodeURIComponent(code)}`, base).toString());
     // Derived from the E2E admin secret on purpose: failure artifacts upload
     // only after scrub-e2e-artifacts.mjs redacts that secret, and it redacts
     // every occurrence, so a typed passphrase CONTAINING it is scrubbed too.

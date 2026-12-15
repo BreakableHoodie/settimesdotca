@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import useUrlSecret from '../utils/useUrlSecret'
 
 export default function ActivatePage() {
-  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const token = searchParams.get('token')
+  const token = useUrlSecret('token')
 
   const [status, setStatus] = useState('loading')
   const [message, setMessage] = useState('')

@@ -14,6 +14,41 @@ function insertInactiveUser(rawDb, { email = "inactive@example.com" } = {}) {
 }
 
 describe("POST /api/auth/resend-activation", () => {
+  it("emails the activation token in the URL fragment", async () => {
+    const { env, rawDb } = createTestEnv();
+    const email = "fragment-resend@example.com";
+    insertInactiveUser(rawDb, { email });
+    // Assert outside the mock: sendEmail turns anything thrown in fetch into an
+    // undelivered send, and this route answers 200 either way.
+    const sentBodies = [];
+    const fetchSpy = vi.fn(async (_url, init) => {
+      sentBodies.push(JSON.parse(init.body));
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    Object.assign(env, { EMAIL_PROVIDER: "resend", RESEND_API_KEY: "test-key", EMAIL_FROM: "noreply@example.test" });
+
+    try {
+      const response = await resendActivationHandler.onRequestPost({
+        request: new Request(BASE_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        }),
+        env,
+      });
+      expect(response.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledOnce();
+      const link = sentBodies[0].text.match(/https?:\/\/\S+\/activate\S*/)?.[0];
+      const activationUrl = new URL(link);
+      expect(activationUrl.pathname).toBe("/activate");
+      expect(activationUrl.search).toBe("");
+      expect(new URLSearchParams(activationUrl.hash.slice(1)).get("token")).toMatch(/^[0-9a-f-]{68}$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("issues a new activation token and returns the generic success response", async () => {
     const { env, rawDb } = createTestEnv();
     const email = "resend@example.com";

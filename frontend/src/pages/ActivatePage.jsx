@@ -20,8 +20,12 @@ export default function ActivatePage() {
       return
     }
 
+    // A fresh link opened while an older request is in flight must not have
+    // its result overwritten when the older one finishes last.
+    let cancelled = false
     const activateAccount = async () => {
       setCanRetry(false)
+      setStatus('loading')
       try {
         const response = await fetch('/api/auth/activate', {
           method: 'POST',
@@ -29,6 +33,7 @@ export default function ActivatePage() {
           body: JSON.stringify({ token }),
         })
         const data = await response.json().catch(() => ({}))
+        if (cancelled) return
 
         if (response.ok) {
           setStatus('success')
@@ -40,6 +45,7 @@ export default function ActivatePage() {
         setStatus('error')
         setMessage(data.message || data.error || 'Failed to activate account.')
       } catch (_error) {
+        if (cancelled) return
         setStatus('error')
         setMessage('Network error. Please try again.')
         setCanRetry(true)
@@ -47,12 +53,17 @@ export default function ActivatePage() {
     }
 
     activateAccount()
+    return () => {
+      cancelled = true
+    }
   }, [token, navigate, attempt])
 
   if (status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-text-primary text-xl">Activating your account...</div>
+        <div role="status" className="text-text-primary text-xl">
+          Activating your account...
+        </div>
       </div>
     )
   }

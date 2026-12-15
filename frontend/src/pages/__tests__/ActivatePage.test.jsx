@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -91,5 +91,30 @@ describe('ActivatePage credential URLs', () => {
     expect(await screen.findByRole('heading', { name: 'Account activated' })).toBeInTheDocument()
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ token: 'fresh' })
     expect(screen.getByTestId('location')).not.toHaveTextContent('token')
+  })
+
+  it('an older response finishing last does not overwrite a fresh link', async () => {
+    let finishOld
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishOld = () =>
+            resolve(
+              new globalThis.Response(JSON.stringify({ message: 'Expired' }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' },
+              })
+            )
+        })
+    )
+    renderPage('/activate#token=old', <OpenLink to="/activate#token=fresh" />)
+    expect(await screen.findByText('Activating your account...')).toHaveAttribute('role', 'status')
+
+    fireEvent.click(screen.getByRole('button', { name: 'open fresh link' }))
+    expect(await screen.findByRole('heading', { name: 'Account activated' })).toBeInTheDocument()
+
+    await act(async () => finishOld())
+    expect(screen.getByRole('heading', { name: 'Account activated' })).toBeInTheDocument()
+    expect(screen.queryByText('Expired')).not.toBeInTheDocument()
   })
 })

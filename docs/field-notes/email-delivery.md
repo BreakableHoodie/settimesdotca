@@ -6,6 +6,33 @@ Moved verbatim from `CLAUDE.md` on 2026-10-16, when it passed the 150k-character
 limit. `CLAUDE.md` keeps the rules; this file keeps the incidents, measurements
 and reasoning behind them. Read it before changing the code a section guards.
 
+## Why fan email was retired (2026-10-31)
+
+Moved from `CLAUDE.md`: 10 follows from 2 people, and 0 announcements ever
+delivered. Removing it also made CASL's sender-footer question moot.
+
+## The daily email canary (#1599)
+
+Nothing outside production sent a real account email, so an expired Resend
+key, an unverified sending domain or a provider rejection would surface only
+as a password reset that never arrived. `functions/scheduled/email-canary.js`
+runs as the last step of every scheduled run and sends one email through
+`sendEmail` to `delivered@resend.dev`, Resend's test address, which accepts
+mail and simulates delivery with no inbox.
+
+- It fails the run when `EMAIL_PROVIDER` is not `resend` (the test address
+  only works there, so a provider change must be noticed, not skipped), when
+  email is unconfigured, or when Resend does not accept the send.
+- `scheduled-jobs.yml` then opens or updates one `Scheduled jobs failing`
+  issue quoting `failedSteps`; the next passing run comments and closes it.
+- It sends from the production `EMAIL_FROM`, so Resend accepting it proves
+  the API key works and that sender's domain is verified there (Resend
+  refuses an unverified `from`). It does not prove inbox placement.
+- `curl --max-time 150` in the workflow turns a hung send into a failure that
+  files the issue; `sendEmail` itself has no fetch deadline yet (#1594).
+- The mutation gate pins the failure branch
+  (`email-canary-fails-on-undelivered`).
+
 ## A claim is not a delivery record (#1152)
 
 `band_follow_notifications` used **one** row to mean two things: _"I am sending

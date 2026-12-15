@@ -2826,6 +2826,15 @@ export const MUTATIONS = [
     replace: "  if (false) {",
     tests: ["functions/api/admin/__tests__/sessionIdsHashed.test.js"],
   },
+  {
+    id: "email-canary-fails-on-undelivered",
+    invariant:
+      "CLAUDE.md 'Email is account mail only' — the daily canary turns the scheduled run red when Resend does not accept its send (#1599)",
+    file: "functions/scheduled/email-canary.js",
+    find: "  if (!result.delivered) {",
+    replace: "  if (false) {",
+    tests: ["functions/scheduled/__tests__/email-canary.test.js"],
+  },
 ];
 
 // ============================================================================

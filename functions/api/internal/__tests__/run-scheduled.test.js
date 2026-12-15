@@ -9,6 +9,9 @@ vi.mock("../../../scheduled/expire-share-links.js", () => ({
 vi.mock("../../../scheduled/anonymize-schedule-builds.js", () => ({
   anonymizeScheduleBuilds: vi.fn(() => Promise.resolve({ failures: [] })),
 }));
+vi.mock("../../../scheduled/email-canary.js", () => ({
+  emailCanary: vi.fn(() => Promise.resolve({ failures: [] })),
+}));
 
 import { createTestEnv } from "../../test-utils.js";
 import { onRequestPost } from "../run-scheduled.js";

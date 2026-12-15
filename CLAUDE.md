@@ -589,11 +589,12 @@ Incident detail: `docs/field-notes/lineup-cancellation.md`.
 
 ## Email is account mail only — fan email retired 2026-10-31
 
-settimes.ca no longer emails fans. Band follows, event subscriptions and announcement email were removed (10 follows from 2 people, 0 announcements ever delivered), which made CASL's sender-footer question moot. What remains is account mail: password reset, invites and signup activation, `resend-activation`, MFA notices.
+settimes.ca no longer emails fans. Follows, subscriptions and announcements were removed. What remains is account mail: password reset, invites and signup activation, `resend-activation`, MFA notices.
 
-- **The old emailed URLs stay alive** (`bands/[name]/unfollow`, `confirm-follow`, `confirm-follow-batch`, `subscriptions/unsubscribe`, `subscriptions/verify`): each answers 410 with one static page (`functions/utils/emailUpdatesEnded.js`) that ignores the token and reads no table. `/subscribe` (`functions/subscribe.js`) answers the same. Do not delete them; they are in inboxes and search indexes.
+- **The old emailed URLs stay alive** (`bands/[name]/unfollow`, `confirm-follow`, `confirm-follow-batch`, `subscriptions/unsubscribe`, `subscriptions/verify`): each answers 410 with one static page (`functions/utils/emailUpdatesEnded.js`) that ignores the token and reads no table. So does `/subscribe`. Do not delete them; they are in inboxes and search indexes.
 - **`sendEmail` sends no caller-supplied headers.** The List-Unsubscribe path left with fan email, so a stray `headers` argument can never set Bcc or From.
 - **A Resend 409 is never "delivered".** `concurrent_idempotent_requests` is a send in flight; `invalid_idempotent_request` (a reused `Idempotency-Key`) cannot prove a send and is logged at `error`. Kept for any future claim-then-send mail.
+- **Daily canary (#1599):** `scheduled/email-canary.js` emails `delivered@resend.dev` each run; a failure opens `Scheduled jobs failing`. Switch providers, switch the canary.
 - **Do not bring fan email back without** double opt-in, per-recipient caps, signed rotatable unsubscribe links, a CASL sender footer with a mailing address, and claim/delivery tracking. The retired design and its incidents: `docs/field-notes/email-delivery.md`.
 
 ### Public senders cap emails per recipient (#1337)

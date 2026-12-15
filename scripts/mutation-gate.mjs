@@ -489,8 +489,8 @@ export const MUTATIONS = [
     invariant:
       "CLAUDE.md 'Security Notes' — session invalidation on password reset: lucia.invalidateUserSessions equivalent must actually clear every session for that user",
     file: "functions/api/auth/reset-password-complete.js",
-    find: "WHERE user_id = ?",
-    replace: "WHERE user_id = ? AND 0",
+    find: "DELETE FROM lucia_sessions WHERE user_id = ? AND ${tokenStillUnused}`",
+    replace: "DELETE FROM lucia_sessions WHERE user_id = ? AND 0 AND ${tokenStillUnused}`",
     tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
   },
   {
@@ -2785,8 +2785,71 @@ export const MUTATIONS = [
     invariant:
       "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — the completion claim is conditional on the token still being unused",
     file: "functions/api/auth/reset-password-complete.js",
-    find: "WHERE id = ? AND used = 0",
-    replace: "WHERE id = ?",
+    find: "SET used = 1, used_at = datetime('now') WHERE id = ? AND used = 0\n",
+    replace: "SET used = 1, used_at = datetime('now') WHERE id = ?\n",
+    tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
+  },
+  {
+    id: "reset-completion-password-write-needs-unused-token",
+    invariant:
+      "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — completion writes the password only while the token is still unused, in the same batch as the claim (#1591)",
+    file: "functions/api/auth/reset-password-complete.js",
+    find: "WHERE id = ? AND ${tokenStillUnused}`",
+    replace: "WHERE id = ? AND (1 OR ${tokenStillUnused})`",
+    tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
+  },
+  {
+    id: "reset-completion-session-delete-needs-unused-token",
+    invariant:
+      "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — a losing concurrent redemption deletes no sessions (#1591)",
+    file: "functions/api/auth/reset-password-complete.js",
+    find: "DELETE FROM lucia_sessions WHERE user_id = ? AND ${tokenStillUnused}`",
+    replace: "DELETE FROM lucia_sessions WHERE user_id = ? AND (1 OR ${tokenStillUnused})`",
+    tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
+  },
+  {
+    id: "reset-completion-device-delete-needs-unused-token",
+    invariant:
+      "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — a losing concurrent redemption revokes no trusted devices (#1591)",
+    file: "functions/api/auth/reset-password-complete.js",
+    find: "DELETE FROM trusted_devices WHERE user_id = ? AND ${tokenStillUnused}`",
+    replace: "DELETE FROM trusted_devices WHERE user_id = ? AND (1 OR ${tokenStillUnused})`",
+    tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
+  },
+  {
+    id: "reset-completion-clears-mfa-challenges",
+    invariant:
+      "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — a reset clears the user's open MFA login challenges (#1591)",
+    file: "functions/api/auth/reset-password-complete.js",
+    find: "DELETE FROM mfa_challenges WHERE user_id = ? AND ${tokenStillUnused}`",
+    replace: "DELETE FROM mfa_challenges WHERE user_id = ? AND (0 AND ${tokenStillUnused})`",
+    tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
+  },
+  {
+    id: "reset-completion-voids-other-links",
+    invariant:
+      "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — a reset voids the user's other unused reset links (#1591)",
+    file: "functions/api/auth/reset-password-complete.js",
+    find: "WHERE user_id = ? AND id != ? AND used = 0 AND ${tokenStillUnused}`",
+    replace: "WHERE user_id = ? AND id != ? AND used = 0 AND (0 AND ${tokenStillUnused})`",
+    tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
+  },
+  {
+    id: "reset-completion-audit-needs-unused-token",
+    invariant:
+      "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — the completion audit row is written only when the reset commits (#1591)",
+    file: "functions/api/auth/reset-password-complete.js",
+    find: "SELECT 'password_reset_completed', 1, ?, ?, ? WHERE ${tokenStillUnused}`",
+    replace: "SELECT 'password_reset_completed', 1, ?, ?, ? WHERE (1 OR ${tokenStillUnused})`",
+    tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
+  },
+  {
+    id: "reset-completion-rechecks-active-account",
+    invariant:
+      "CLAUDE.md 'Password reset tokens are stored hashed (#1354)' — an account deactivated during the hash gets no new password (#1591)",
+    file: "functions/api/auth/reset-password-complete.js",
+    find: "WHERE t.id = ? AND t.used = 0 AND u.is_active = 1)",
+    replace: "WHERE t.id = ? AND t.used = 0)",
     tests: ["functions/api/auth/__tests__/reset-password-complete.test.js"],
   },
   {

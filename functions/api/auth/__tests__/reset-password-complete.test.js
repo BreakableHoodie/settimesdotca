@@ -235,3 +235,155 @@ describe("a stored token value cannot be redeemed (#1354)", () => {
     expect(rawDb.prepare("SELECT used FROM password_reset_tokens WHERE token = ?").get(stored).used).toBe(0);
   });
 });
+
+// #1591: completion commits every effect in one batch, or none. Before, the
+// token was claimed and the password written before the session delete ran, so
+// a later failure answered "reset failed" with the password changed and every
+// old session alive.
+describe("reset completion is all-or-nothing (#1591)", () => {
+  const countFor = (rawDb, table) =>
+    rawDb.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE user_id = ?`).get(mockUsers.editor.id).c;
+
+  function insertTrustedDevice(rawDb, userId) {
+    rawDb
+      .prepare("INSERT INTO trusted_devices (user_id, token, expires_at) VALUES (?, ?, datetime('now', '+30 days'))")
+      .run(userId, `test-device-${crypto.randomUUID()}`);
+  }
+
+  test("a success revokes trusted devices and writes the completion audit row", async () => {
+    const { env, rawDb } = createTestEnv();
+    rawDb.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(oldPasswordHash, mockUsers.editor.id);
+    const token = await insertToken(rawDb);
+    insertTrustedDevice(rawDb, mockUsers.editor.id);
+
+    const response = await postReset(env, { token, newPassword: NEW_PASSWORD });
+
+    expect(response.status).toBe(200);
+    expect(
+      rawDb.prepare("SELECT COUNT(*) AS c FROM trusted_devices WHERE user_id = ?").get(mockUsers.editor.id).c,
+    ).toBe(0);
+    expect(
+      rawDb.prepare("SELECT COUNT(*) AS c FROM auth_audit WHERE action = 'password_reset_completed'").get().c,
+    ).toBe(1);
+  }, 15_000);
+
+  test("a failure late in the batch rolls back the password, the sessions and the token claim", async () => {
+    const { env, rawDb } = createTestEnv();
+    rawDb.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(oldPasswordHash, mockUsers.editor.id);
+    const token = await insertToken(rawDb);
+    insertSession(rawDb, mockUsers.editor.id);
+    insertTrustedDevice(rawDb, mockUsers.editor.id);
+    // Fails at EXECUTION time, inside the batch, after the password UPDATE and
+    // the session DELETE have run (CLAUDE.md 'D1 transactions').
+    rawDb.exec(`CREATE TRIGGER test_fail_completion_audit BEFORE INSERT ON auth_audit
+      WHEN NEW.action = 'password_reset_completed'
+      BEGIN SELECT RAISE(ABORT, 'test: audit insert failed'); END`);
+    const before = { sessions: countFor(rawDb, "lucia_sessions"), devices: countFor(rawDb, "trusted_devices") };
+
+    const response = await postReset(env, { token, newPassword: NEW_PASSWORD });
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).code).toBe("RESET_FAILED");
+    const user = rawDb.prepare("SELECT password_hash FROM users WHERE id = ?").get(mockUsers.editor.id);
+    expect(user.password_hash).toBe(oldPasswordHash);
+    expect(countFor(rawDb, "lucia_sessions")).toBe(before.sessions);
+    expect(countFor(rawDb, "trusted_devices")).toBe(before.devices);
+    // Not burned: the user can retry the same link.
+    expect(
+      rawDb.prepare("SELECT used FROM password_reset_tokens WHERE token = ?").get(await hashResetToken(token)).used,
+    ).toBe(0);
+  }, 15_000);
+
+  test("a token redeemed between validation and the batch leaves sessions and devices untouched", async () => {
+    const { env, rawDb } = createTestEnv();
+    rawDb.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(oldPasswordHash, mockUsers.editor.id);
+    const token = await insertToken(rawDb);
+    const storedToken = await hashResetToken(token);
+    insertSession(rawDb, mockUsers.editor.id);
+    insertTrustedDevice(rawDb, mockUsers.editor.id);
+    const originalBatch = env.DB.batch.bind(env.DB);
+    env.DB.batch = (statements) => {
+      rawDb
+        .prepare("UPDATE password_reset_tokens SET used = 1, used_at = datetime('now') WHERE token = ?")
+        .run(storedToken);
+      return originalBatch(statements);
+    };
+    const before = { sessions: countFor(rawDb, "lucia_sessions"), devices: countFor(rawDb, "trusted_devices") };
+
+    const response = await postReset(env, { token, newPassword: NEW_PASSWORD });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe("TOKEN_INVALID");
+    expect(rawDb.prepare("SELECT password_hash FROM users WHERE id = ?").get(mockUsers.editor.id).password_hash).toBe(
+      oldPasswordHash,
+    );
+    expect(countFor(rawDb, "lucia_sessions")).toBe(before.sessions);
+    expect(countFor(rawDb, "trusted_devices")).toBe(before.devices);
+    expect(
+      rawDb.prepare("SELECT COUNT(*) AS c FROM auth_audit WHERE action = 'password_reset_completed'").get().c,
+    ).toBe(0);
+  }, 15_000);
+
+  test("a reset voids the user's other unused links and clears open MFA challenges", async () => {
+    const { env, rawDb } = createTestEnv();
+    rawDb.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(oldPasswordHash, mockUsers.editor.id);
+    const token = await insertToken(rawDb);
+    const otherToken = await insertToken(rawDb);
+    const otherUsersToken = await insertToken(rawDb, { userId: mockUsers.admin.id });
+    rawDb
+      .prepare("INSERT INTO mfa_challenges (token, user_id, expires_at) VALUES (?, ?, datetime('now', '+5 minutes'))")
+      // Stored hashed (#1488): the trigger refuses a raw value.
+      .run(await hashResetToken(crypto.randomUUID()), mockUsers.editor.id);
+
+    const response = await postReset(env, { token, newPassword: NEW_PASSWORD });
+
+    expect(response.status).toBe(200);
+    const usedOf = async (t) =>
+      rawDb.prepare("SELECT used FROM password_reset_tokens WHERE token = ?").get(await hashResetToken(t)).used;
+    expect(await usedOf(otherToken)).toBe(1);
+    // Scoped to this user: someone else's link is untouched.
+    expect(await usedOf(otherUsersToken)).toBe(0);
+    expect(countFor(rawDb, "mfa_challenges")).toBe(0);
+  }, 15_000);
+
+  test("an account deactivated during the hash is refused and nothing is written", async () => {
+    const { env, rawDb } = createTestEnv();
+    rawDb.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(oldPasswordHash, mockUsers.editor.id);
+    const token = await insertToken(rawDb);
+    insertSession(rawDb, mockUsers.editor.id);
+    const originalBatch = env.DB.batch.bind(env.DB);
+    env.DB.batch = (statements) => {
+      rawDb.prepare("UPDATE users SET is_active = 0 WHERE id = ?").run(mockUsers.editor.id);
+      return originalBatch(statements);
+    };
+    const before = { sessions: countFor(rawDb, "lucia_sessions") };
+
+    const response = await postReset(env, { token, newPassword: NEW_PASSWORD });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe("TOKEN_INVALID");
+    expect(rawDb.prepare("SELECT password_hash FROM users WHERE id = ?").get(mockUsers.editor.id).password_hash).toBe(
+      oldPasswordHash,
+    );
+    expect(countFor(rawDb, "lucia_sessions")).toBe(before.sessions);
+    expect(
+      rawDb.prepare("SELECT COUNT(*) AS c FROM auth_audit WHERE action = 'password_reset_completed'").get().c,
+    ).toBe(0);
+  }, 15_000);
+
+  // A recorded decision, not an accident: only an explicit meta.changes === 0
+  // is "not applied". The SQL guards decide what is written either way.
+  test("a batch result with no meta is read as committed", async () => {
+    const { env, rawDb } = createTestEnv();
+    rawDb.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(oldPasswordHash, mockUsers.editor.id);
+    const token = await insertToken(rawDb);
+    const originalBatch = env.DB.batch.bind(env.DB);
+    env.DB.batch = async (statements) => (await originalBatch(statements)).map(() => ({}));
+
+    const response = await postReset(env, { token, newPassword: NEW_PASSWORD });
+
+    expect(response.status).toBe(200);
+    const user = rawDb.prepare("SELECT password_hash FROM users WHERE id = ?").get(mockUsers.editor.id);
+    expect(await verifyPassword(NEW_PASSWORD, user.password_hash)).toBe(true);
+  }, 15_000);
+});

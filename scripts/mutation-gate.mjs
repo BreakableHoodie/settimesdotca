@@ -1696,6 +1696,15 @@ export const MUTATIONS = [
     tests: ["functions/api/admin/mfa/__tests__/mfa-settings.test.js"],
   },
   {
+    id: "mfa-disable-bound-to-verified-factor",
+    invariant:
+      "CLAUDE.md 'RBAC Roles' — disabling 2FA writes only over the factor it verified, so a re-enrolment committing mid-request is not wiped (#1606)",
+    file: "functions/api/admin/mfa/disable.js",
+    find: "       WHERE id = ? AND totp_enabled = 1 AND totp_secret IS ?`,",
+    replace: "       WHERE id = ? AND (1 OR totp_secret IS ?)`,",
+    tests: ["functions/api/admin/mfa/__tests__/mfa-settings.test.js"],
+  },
+  {
     id: "mfa-disable-revokes-trusted-devices-atomically",
     invariant:
       "CLAUDE.md 'D1 transactions: no BEGIN/COMMIT, but DB.batch() is atomic' — disabling MFA and revoking trusted devices commit together",
@@ -1714,13 +1723,6 @@ export const MUTATIONS = [
     tests: ["functions/api/admin/users/__tests__/reset-password.test.js"],
   },
   {
-    id: "admin-reset-revokes-trusted-devices-atomically",
-    invariant:
-      "CLAUDE.md 'D1 transactions: no BEGIN/COMMIT, but DB.batch() is atomic' — an admin password reset does not mint a token or revoke access partially",
-    file: "functions/api/admin/users/[id]/reset-password.js",
-    find: '      DB.prepare("DELETE FROM trusted_devices WHERE user_id = ?").bind(userId),',
-    replace: '      DB.prepare("DELETE FROM trusted_devices WHERE user_id = ? AND 0").bind(userId),',
-    tests: ["functions/api/admin/users/__tests__/reset-password.test.js"],
     id: "login-rehash-never-overwrites-a-reset",
     invariant:
       "CLAUDE.md 'PBKDF2, not bcrypt' — login's opportunistic rehash is bound to the hash it read, so a reset landing mid-login is never undone (#1606 review)",

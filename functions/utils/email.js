@@ -2,6 +2,13 @@ import { logger } from "./logger.js";
 
 const PROVIDERS = new Set(["postmark", "mailchannels", "resend"]);
 
+// Every provider request has a deadline (#1594). Without one a stalled
+// provider holds the request open until the runtime kills it: a password
+// reset hangs instead of failing, and the daily canary is cancelled rather
+// than reported. On expiry fetch rejects with a TimeoutError, which lands in
+// each provider's existing catch as an undelivered send.
+export const EMAIL_SEND_TIMEOUT_MS = 10_000;
+
 function getProvider(env) {
   const provider = (env?.EMAIL_PROVIDER || "").toLowerCase();
   return PROVIDERS.has(provider) ? provider : null;
@@ -97,6 +104,7 @@ export async function sendEmail(env, { to, subject, html, text, idempotencyKey }
     try {
       response = await fetch("https://api.postmarkapp.com/email", {
         method: "POST",
+        signal: AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS),
         headers: {
           "Content-Type": "application/json",
           "X-Postmark-Server-Token": token,
@@ -151,6 +159,7 @@ export async function sendEmail(env, { to, subject, html, text, idempotencyKey }
     try {
       response = await fetch("https://api.mailchannels.net/tx/v1/send", {
         method: "POST",
+        signal: AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
@@ -205,6 +214,7 @@ export async function sendEmail(env, { to, subject, html, text, idempotencyKey }
     try {
       response = await fetch("https://api.resend.com/emails", {
         method: "POST",
+        signal: AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS),
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,

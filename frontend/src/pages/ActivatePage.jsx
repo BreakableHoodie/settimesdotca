@@ -23,6 +23,7 @@ export default function ActivatePage() {
     // A fresh link opened while an older request is in flight must not have
     // its result overwritten when the older one finishes last.
     let cancelled = false
+    let redirectTimer
     const activateAccount = async () => {
       setCanRetry(false)
       setStatus('loading')
@@ -38,7 +39,7 @@ export default function ActivatePage() {
         if (response.ok) {
           setStatus('success')
           setMessage(data.message || 'Account activated successfully! Redirecting to login...')
-          setTimeout(() => navigate('/admin/login'), 3000)
+          redirectTimer = setTimeout(() => navigate('/admin/login'), 3000)
           return
         }
 
@@ -55,6 +56,9 @@ export default function ActivatePage() {
     activateAccount()
     return () => {
       cancelled = true
+      // A fresh link opened before an earlier success redirects must not be
+      // carried off to login mid-request.
+      clearTimeout(redirectTimer)
     }
   }, [token, navigate, attempt])
 

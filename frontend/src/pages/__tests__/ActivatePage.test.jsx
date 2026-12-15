@@ -117,4 +117,24 @@ describe('ActivatePage credential URLs', () => {
     expect(screen.getByRole('heading', { name: 'Account activated' })).toBeInTheDocument()
     expect(screen.queryByText('Expired')).not.toBeInTheDocument()
   })
+
+  it("an earlier success's redirect does not fire after a fresh link opens", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      renderPage('/activate#token=old', <OpenLink to="/activate#token=fresh" />)
+      expect(await screen.findByRole('heading', { name: 'Account activated' })).toBeInTheDocument()
+
+      // The fresh request never answers, so only the old timer could move us.
+      fetch.mockImplementationOnce(() => new Promise(() => {}))
+      fireEvent.click(screen.getByRole('button', { name: 'open fresh link' }))
+      await act(async () => {
+        vi.advanceTimersByTime(3500)
+      })
+
+      expect(screen.getByTestId('location')).toHaveTextContent('/activate')
+      expect(screen.getByTestId('location')).not.toHaveTextContent('/admin/login')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

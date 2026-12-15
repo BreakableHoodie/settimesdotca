@@ -6,7 +6,6 @@
 import { hashPassword, verifyPassword } from "../../utils/crypto.js";
 import { validatePassword, FIELD_LIMITS } from "../../utils/validation.js";
 import { getClientIP, parseJsonObjectBody } from "../../utils/request.js";
-import { revokeAllTrustedDevices } from "../../utils/trustedDevice.js";
 import { fromSqliteDateTime } from "../../utils/authAttempts.js";
 import { isDevRequest } from "../../utils/auth.js";
 import { hashResetToken } from "../../utils/tokens.js";
@@ -171,18 +170,75 @@ export async function onRequestPost(context) {
       }
     }
 
-    // Atomically consume reset token before expensive work to prevent replay races
-    const consumeResult = await DB.prepare(
-      `
-      UPDATE password_reset_tokens
-      SET used = 1, used_at = datetime('now')
-      WHERE id = ? AND used = 0
-    `,
-    )
-      .bind(resetToken.id)
-      .run();
+    // Hash FIRST, before anything is written (#1591): a hash that throws (the
+    // PBKDF2-cap incident class) must not burn the token.
+    logDebug("hash_start", { userId: resetToken.user_id });
+    const passwordHash = await hashPassword(newPassword);
+    logDebug("hash_complete", { userId: resetToken.user_id });
 
-    if (!consumeResult?.meta?.changes) {
+    // Every effect commits in ONE batch, or none does (#1591). Before this, the
+    // token was claimed, then the password written, then sessions deleted, as
+    // separate statements: a failure after the password committed answered
+    // "reset failed" while leaving every old session (possibly an attacker's)
+    // alive.
+    //
+    // D1 runs a batch atomically and in order, with no other write between its
+    // statements, so every guard below sees the same state. Each effect is
+    // conditioned on the token still being unused, and the claim runs LAST: if
+    // a concurrent redemption already used the token, every effect matches
+    // nothing and the claim reports 0 changes. A rollback (any statement
+    // throwing) undoes the claim too, so the user can retry the same link.
+    //
+    // The guard also re-checks is_active: the JS check above runs before the
+    // ~100k-iteration hash, and an admin deactivating a compromised account in
+    // that window must not end in a "success" that sets a password.
+    const tokenStillUnused =
+      "EXISTS (SELECT 1 FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ? AND t.used = 0 AND u.is_active = 1)";
+    const results = await DB.batch([
+      DB.prepare(
+        `UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ? AND ${tokenStillUnused}`,
+      ).bind(passwordHash, resetToken.user_id, resetToken.id),
+      // End every way in that predates the reset: sessions, trusted devices,
+      // and any open MFA login challenge (someone past the old password could
+      // otherwise finish signing in with a second factor).
+      DB.prepare(`DELETE FROM lucia_sessions WHERE user_id = ? AND ${tokenStillUnused}`).bind(
+        resetToken.user_id,
+        resetToken.id,
+      ),
+      DB.prepare(`DELETE FROM trusted_devices WHERE user_id = ? AND ${tokenStillUnused}`).bind(
+        resetToken.user_id,
+        resetToken.id,
+      ),
+      DB.prepare(`DELETE FROM mfa_challenges WHERE user_id = ? AND ${tokenStillUnused}`).bind(
+        resetToken.user_id,
+        resetToken.id,
+      ),
+      // A reset answering a compromise must not leave a second link live.
+      DB.prepare(
+        `UPDATE password_reset_tokens SET used = 1, used_at = datetime('now')
+         WHERE user_id = ? AND id != ? AND used = 0 AND ${tokenStillUnused}`,
+      ).bind(resetToken.user_id, resetToken.id, resetToken.id),
+      DB.prepare(
+        `INSERT INTO auth_audit (action, success, ip_address, user_agent, details)
+         SELECT 'password_reset_completed', 1, ?, ?, ? WHERE ${tokenStillUnused}`,
+      ).bind(
+        getClientIP(request),
+        request.headers.get("User-Agent") || "unknown",
+        JSON.stringify({ user_id: resetToken.user_id, reset_token_id: resetToken.id }),
+        resetToken.id,
+      ),
+      // The claim, last. Its change count is the verdict for the whole batch.
+      DB.prepare(
+        `UPDATE password_reset_tokens SET used = 1, used_at = datetime('now') WHERE id = ? AND used = 0
+         AND EXISTS (SELECT 1 FROM users WHERE id = password_reset_tokens.user_id AND is_active = 1)`,
+      ).bind(resetToken.id),
+    ]);
+
+    // Only an EXPLICIT zero means "not applied" (the token was used, or the
+    // account deactivated, mid-request): an absent meta must not turn a
+    // committed reset into a false failure. The guards, not this check, decide
+    // what is written, so a missing meta can at worst mislabel a lost race.
+    if (results.at(-1)?.meta?.changes === 0) {
       logDebug("token_already_used", { tokenId: resetToken.id });
       await logFailure("TOKEN_ALREADY_USED", { tokenId: resetToken.id });
       return new Response(
@@ -194,51 +250,7 @@ export async function onRequestPost(context) {
       );
     }
 
-    // Hash new password
-    logDebug("hash_start", { userId: resetToken.user_id });
-    const passwordHash = await hashPassword(newPassword);
-    logDebug("hash_complete", { userId: resetToken.user_id });
-
-    // Update user password
-    await DB.prepare(
-      `
-      UPDATE users
-      SET password_hash = ?, updated_at = datetime('now')
-      WHERE id = ?
-    `,
-    )
-      .bind(passwordHash, resetToken.user_id)
-      .run();
-
-    // Invalidate all existing sessions for this user
-    await DB.prepare(
-      `
-      DELETE FROM lucia_sessions
-      WHERE user_id = ?
-    `,
-    )
-      .bind(resetToken.user_id)
-      .run();
-
-    await revokeAllTrustedDevices(DB, resetToken.user_id);
-
-    // Log the password reset completion
-    await DB.prepare(
-      `
-      INSERT INTO auth_audit (action, success, ip_address, user_agent, details)
-      VALUES ('password_reset_completed', 1, ?, ?, ?)
-    `,
-    )
-      .bind(
-        getClientIP(request),
-        request.headers.get("User-Agent") || "unknown",
-        JSON.stringify({
-          user_id: resetToken.user_id,
-          reset_token_id: resetToken.id,
-        }),
-      )
-      .run();
-
+    logDebug("reset_complete", { userId: resetToken.user_id });
     return new Response(
       JSON.stringify({
         success: true,

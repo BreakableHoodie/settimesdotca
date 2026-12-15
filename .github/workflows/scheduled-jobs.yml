@@ -5,6 +5,10 @@ name: Scheduled Jobs
 # triggered by this workflow POSTing to the secret-protected endpoint
 # /api/internal/run-scheduled. Mirrors the pattern used by zap-baseline.yml.
 #
+# The run also sends the daily email canary (#1599). Any failed step fails
+# the job and opens (or updates) one "Scheduled jobs failing" issue; the next
+# passing run comments and closes it.
+#
 # Required secrets:
 #   CRON_SECRET — must match the CRON_SECRET env var in the Cloudflare Pages
 #                 project (Settings → Environment Variables → Production).
@@ -29,14 +33,71 @@ jobs:
   run-scheduled:
     name: Run scheduled handler
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      issues: write
     timeout-minutes: 5
     steps:
       - name: Invoke /api/internal/run-scheduled
+        id: run
+        continue-on-error: true
+        # A stalled handler (say, a hung provider send, #1594) must end as a
+        # failure that files the issue, never as a job timeout that reports
+        # nothing: curl gives up first, inside the job's 5 minutes.
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULED_RESPONSE: ${{ runner.temp }}/scheduled.json
         run: |
+          set -o pipefail
           echo "Triggering scheduled handler..."
-          curl -sS --fail-with-body -X POST "https://settimes.ca/api/internal/run-scheduled" \
+          curl -sS --fail-with-body --max-time 150 -X POST "https://settimes.ca/api/internal/run-scheduled" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
-            -H "Content-Type: application/json"
+            -H "Content-Type: application/json" > "$SCHEDULED_RESPONSE"
           echo "Scheduled handler completed successfully."
+
+      - name: Report status
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_OUTCOME: ${{ steps.run.outcome }}
+          SCHEDULED_RESPONSE: ${{ runner.temp }}/scheduled.json
+        run: |
+          # Without pipefail a failed `gh issue list | head` reads as "no open
+          # issue": a duplicate on failure, or a missed close on recovery.
+          set -o pipefail
+          issue_title="Scheduled jobs failing"
+          issue_number=$(gh issue list --repo "$REPOSITORY" --state open --search "\"$issue_title\" in:title" --limit 100 --json number,title --jq ".[] | select(.title == \"$issue_title\") | .number" | head -n 1)
+
+          if [ "$RUN_OUTCOME" != "success" ] && [ "$RUN_OUTCOME" != "failure" ]; then
+            echo "::error::Scheduled jobs did not run (outcome: $RUN_OUTCOME); scheduled-jobs issue left as is."
+            exit 1
+          fi
+
+          if [ "$RUN_OUTCOME" = "failure" ]; then
+            response_body=$(cat "$SCHEDULED_RESPONSE" 2>/dev/null || true)
+            body=$(printf 'Scheduled jobs failed.\n\nResponse:\n```json\n%s\n```\n\nRun: %s' "$response_body" "$RUN_URL")
+            if [ -n "$issue_number" ]; then
+              gh issue comment "$issue_number" --repo "$REPOSITORY" --body "$body"
+              gh issue edit "$issue_number" --repo "$REPOSITORY" --add-label "bug,priority:p1"
+            else
+              gh issue create --repo "$REPOSITORY" --title "$issue_title" --label "bug,priority:p1" --body "$body"
+            fi
+            exit 1
+          fi
+
+          if [ -n "$issue_number" ]; then
+            gh issue comment "$issue_number" --repo "$REPOSITORY" --body "Recovered: scheduled jobs passed.
+
+          Run: $RUN_URL"
+            gh issue close "$issue_number" --repo "$REPOSITORY" --reason completed
+          fi
+
+      - name: Fail when scheduled handler failed
+        if: always() && steps.run.outcome != 'success'
+        env:
+          RUN_OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          echo "Scheduled handler outcome: $RUN_OUTCOME"
+          exit 1

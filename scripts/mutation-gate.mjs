@@ -2704,6 +2704,15 @@ export const MUTATIONS = [
     tests: ["src/pages/__tests__/EventRecapPage.afterMidnightCancelled.test.jsx"],
   },
   {
+    id: "coep-require-corp-never-set",
+    invariant:
+      "CLAUDE.md 'Content-Security-Policy (strict, no `unsafe-inline`) — TWO sources' \u2014 the site-wide rule sets no Cross-Origin-Embedder-Policy, which would block cross-origin band photos (#1581)",
+    file: "frontend/public/_headers",
+    find: "  Cross-Origin-Resource-Policy: same-origin\n",
+    replace: "  Cross-Origin-Resource-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n",
+    tests: ["functions/__tests__/crossOriginHeaders.test.js"],
+  },
+  {
     id: "csp-img-src-no-any-https-host",
     invariant:
       "CLAUDE.md 'Content-Security-Policy (strict, no `unsafe-inline`) — TWO sources' \u2014 document img-src names the photo host, never a bare https: (#1583)",

@@ -52,14 +52,11 @@
 # Legacy mode matched on pluginId, so sub-ids never matched there either.
 # scripts/__tests__/zapRules.test.js enforces this.
 #
-# So the findings #346 meant to target narrowly are NOT ignored here; they
-# surface as WARN (the default) in the scan's issue, where they are known:
-#   - 10055 CSP "Wildcard Directive": `img-src ... https:` is intentional
-#     (band photos from HTTPS hosts; images cannot execute script).
-#   - 10055 CSP "frame-ancestors": /embed/ sets `frame-ancestors *` so
-#     third-party sites can iframe the schedule widget.
-# Ignoring 10055 wholesale would hide a real CSP regression on every page,
-# which is worse than a known WARN. (90004 is scoped by URL further down.)
+# So no finding is ignored by sub-id. 10055 (CSP) stays a live WARN: #1583
+# removed its last trigger (`img-src ... https:`), and
+# functions/__tests__/cspSources.test.js now forbids bare-scheme and `*`
+# sources, so a 10055 in a scan report is a regression to fix.
+# (90004 is dispositioned as a whole further down, with its test guard.)
 # ===========================================================================
 
 # Cross-Domain Misconfiguration (Access-Control-Allow-Origin: *).
@@ -77,13 +74,20 @@
 # Our own pages set Permissions-Policy via _headers /* and the middleware.
 10063	OUTOFSCOPE	.*/cdn-cgi/.*
 
-# Cross-Origin-Resource-Policy missing on Cloudflare's /cdn-cgi/ resources,
-# which _headers cannot control. Our own pages set CORP via the /* rule.
-90004	OUTOFSCOPE	.*/cdn-cgi/.*
+# Cross-Origin-* policies (90004). ZAP reports COEP, COOP and CORP under this
+# one plugin id, and only a whole id can be ignored. The only live finding is
+# COEP missing, which is DELIBERATE: `require-corp` would block every band
+# photo (served from band-photos.settimes.ca), and the app needs no
+# cross-origin isolation. The /embed/ and /cdn-cgi/ gaps are deliberate or
+# Cloudflare's. functions/__tests__/crossOriginHeaders.test.js pins COOP and
+# CORP to same-origin and COEP to absent, so a regression fails the build
+# rather than waiting for this weekly scan (#1581).
+90004	IGNORE	.*
 
-# COEP/COOP 'unsafe-none' on /embed/ — deliberate: the embedded iframe must
-# interact with its third-party parent. Normal pages set them via /*.
-90004	OUTOFSCOPE	.*/embed/.*
+# Retrieved from Cache (10050) on public, content-hashed static files: an
+# edge cache hit on /assets/* or robots.txt is the intended policy. Scoped to
+# those paths, so a cached page or API response would still be reported.
+10050	OUTOFSCOPE	.*/(assets/.*|robots\.txt)$
 
 # Non-Storable Content — informational. SPA HTML sets `no-store` deliberately
 # (Safari stale-HTML fix); favicon/robots inherit it via _headers merge. Not a

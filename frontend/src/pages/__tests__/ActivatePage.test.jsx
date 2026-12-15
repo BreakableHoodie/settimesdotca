@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ActivatePage from '../ActivatePage.jsx'
 
@@ -9,11 +9,18 @@ function LocationProbe() {
   return <output data-testid="location">{location.pathname + location.search + location.hash}</output>
 }
 
-function renderPage(entry) {
+// Stands in for opening a fresh link in the same tab.
+function OpenLink({ to }) {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(to)}>open fresh link</button>
+}
+
+function renderPage(entry, extra = null) {
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <ActivatePage />
       <LocationProbe />
+      {extra}
     </MemoryRouter>
   )
 }
@@ -44,4 +51,45 @@ describe('ActivatePage credential URLs', () => {
       expect(screen.getByTestId('location')).not.toHaveTextContent('token')
     }
   )
+
+  it('retries a request that never reached the server with the token in memory', async () => {
+    fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    renderPage('/activate#token=abc')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('heading', { name: 'Account activated' })).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ token: 'abc' })
+  })
+
+  it('offers no retry when the server refused the token', async () => {
+    fetch.mockResolvedValueOnce(
+      new globalThis.Response(JSON.stringify({ message: 'Expired' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    renderPage('/activate#token=abc')
+
+    expect(await screen.findByText('Expired')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('uses a fresh link opened in the same tab', async () => {
+    fetch.mockResolvedValueOnce(
+      new globalThis.Response(JSON.stringify({ message: 'Expired' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    renderPage('/activate#token=old', <OpenLink to="/activate#token=fresh" />)
+    expect(await screen.findByText('Expired')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'open fresh link' }))
+
+    expect(await screen.findByRole('heading', { name: 'Account activated' })).toBeInTheDocument()
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ token: 'fresh' })
+    expect(screen.getByTestId('location')).not.toHaveTextContent('token')
+  })
 })

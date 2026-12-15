@@ -330,10 +330,6 @@ Both the Links column (`admin/components/SocialLinksIcons.jsx`) and the gap filt
 
 **Tailwind colours in the registry must stay complete literal strings** (e.g. `'hover:text-pink-400 focus-visible:outline-pink-400'`). Tailwind v4 scans source _text_ for whole class names and never evaluates template expressions, so `` `hover:text-${colour}` `` generates no CSS and silently drops every hover and focus style. A runtime assertion cannot catch this — the guard in `bandFields.test.js` is a `readFileSync` scan of the source.
 
-### `ALLOW_ADMIN_SIGNUP` is test-only
-
-This env var bypasses the invite-code requirement for signup. It must never be set in production. It appears only in test helpers and E2E seed scripts.
-
 ---
 
 ## React 19 Known Issues
@@ -409,7 +405,7 @@ All interactions go through `frontend/src/utils/scheduleStorage.js`. Do not writ
 
 `functions/utils/cacheHeaders.js` owns both public-GET cache values, split by one question: **can this change while a show is running?** `CACHE_SHOW_CRITICAL` (60s) for live show state (set times, cancellations, venue assignments); `CACHE_BROWSE` (300s) for aggregate-only surfaces. No `stale-while-revalidate`: inside the SWR window a cancelled set still reads as playing.
 
-**Judge the projection, not the route name:** a route returning per-performance rows is show-critical whatever it is called. `cacheHeaders.test.js` fails any route that hardcodes a `max-age` a tier names, or projects `p.start_time`/`p.is_cancelled` without `CACHE_SHOW_CRITICAL`; `schedule.js`, `ical.js` and `events/[id]/recap.js` are exempt by name, with reasons in the test. History: `docs/field-notes/validation-and-caching.md`.
+**Judge the projection, not the route name:** a route returning per-performance rows is show-critical whatever it is called. `cacheHeaders.test.js` scans only `functions/api` and fails a route whose object-literal `"Cache-Control":` hardcodes a `max-age` a tier names, or one that projects `p.start_time`/`p.is_cancelled` without `CACHE_SHOW_CRITICAL`; `schedule.js`, `ical.js` and `events/[id]/recap.js` are exempt by name, with reasons in the test. History: `docs/field-notes/validation-and-caching.md`.
 
 ## Metrics & Analytics
 
@@ -503,7 +499,7 @@ Changing who can sign in, or as what, needs a fresh second factor on top of the 
 
 Three traps here, each of which was live:
 
-- **`toggle-status.js` is a second, separate deactivation endpoint.** It deactivated accounts and deleted their sessions for months while leaving keys untouched. Grep `is_active =` rather than assuming one path; it matches ~20 files, but only four WRITE it, three on `users`: the two above plus `api/auth/activate.js`, which only ever writes `1`. The fourth, `utils/bandProfileFields.js`, writes `band_profiles.is_active` and is unrelated.
+- **`toggle-status.js` is a second, separate deactivation endpoint.** It deactivated accounts and deleted their sessions for months while leaving keys untouched. Grep `is_active =` rather than assuming one path; it matches ~20 files, but only five WRITE it, three on `users`: the two above plus `api/auth/activate.js`, which only ever writes `1`. The others, `utils/bandProfileFields.js` (`band_profiles.is_active`) and `api/admin/invite-codes/[id].js` (`invite_codes.is_active = 0`, revoke), are unrelated to user standing.
 - **`isActive` is read by truthiness at every other site in `users/[id].js`** — the last-admin guard, the `is_active` write, and the `deactivated_at` stamp all use `!isActive`. A revocation gated on `isActive === false` therefore misses `{"isActive": 0}`, which deactivates the user everywhere else. Match the surrounding convention.
 - **`verifyApiKey` INNER JOINs `users` and requires `is_active = 1`.** That is a backstop for a fourth path nobody has written yet, not the primary control — the explicit revocations above are. Do not delete it as redundant; it exists precisely because "every path remembers" was already false once.
 
@@ -565,7 +561,7 @@ D1 accepts `?1`/`?2`; **better-sqlite3, which backs the unit-test harness, refus
 
 `audit_log.api_key_id` (migration 0061) records which credential acted; NULL means cookie-authenticated. Both builders in `auditLogStatement.js` take it as a trailing optional argument. Threading `api_key_id` through the ~15 per-action call sites was considered and deliberately not done. Instead the middleware writes one `api_key.request` row per key-authenticated **mutating** request, before `next()`, so it captures requests that then 403 or 404; correlate it with the per-action rows that share its `user_id`. It is the one audit row written outside a batch, because there is nothing to batch it with; it is not precedent for standalone audit rows. `retention.js` prunes it at **90 days** (`action = 'api_key.request'`) while the rest of `audit_log` keeps 1 year (`!=`); the predicates are disjoint on purpose.
 
-The API-key routes batch their audit row with the change. **That is not a repo-wide rule:** measured 2026-11-24, 15 of 48 admin handler files batch it via `auditLogStatement` while 28 still call `auditLog(` standalone, `events/wizard.js` among them (its batch is performances only). Tightening the rest is open. For creation, `auditLogStatementForInsertedRow()` resolves `resource_id` with `INSERT … SELECT … FROM <table> WHERE <col> = ?`, and validates the identifiers with an explicit `typeof value === "string"` (a bare `RegExp.test(undefined)` passes). `INSERT … SELECT` over zero rows inserts nothing without an error, so pass either a value the preceding INSERT wrote or **exactly** the conditional UPDATE's predicate (an array value renders `IN (…)`). A narrower predicate commits the change with no audit row (#1161 review).
+The API-key routes batch their audit row with the change. **That is not a repo-wide rule:** measured 2026-12-15 over the 48 admin handler files (excluding `_middleware.js`), 14 batch it via `auditLogStatement` and 27 call `auditLog(` standalone, `events/wizard.js` among them (its batch is performances only); 4 do both and 11 neither. Tightening the rest is open. For creation, `auditLogStatementForInsertedRow()` resolves `resource_id` with `INSERT … SELECT … FROM <table> WHERE <col> = ?`, and validates the identifiers with an explicit `typeof value === "string"` (a bare `RegExp.test(undefined)` passes). `INSERT … SELECT` over zero rows inserts nothing without an error, so pass either a value the preceding INSERT wrote or **exactly** the conditional UPDATE's predicate (an array value renders `IN (…)`). A narrower predicate commits the change with no audit row (#1161 review).
 
 ---
 

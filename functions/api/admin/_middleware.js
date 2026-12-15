@@ -13,8 +13,6 @@ import { apiKeyRateLimitKey, checkRateLimitByKey, rateLimitResponse } from "../.
 import { routePath, trimTrailingSlashes } from "../../utils/routePath.js";
 import { MFA_ENROLMENT_ROUTES, mfaRequiredForRole } from "../../utils/mfaPolicy.js";
 
-export { auditLogStatement } from "../../utils/auditLogStatement.js";
-
 // 60/min: high enough for a scheduled import or a dashboard poll, low enough that a
 // leaked key cannot be used to walk the whole dataset before anyone notices. Keyed on
 // the key id, independent of the per-IP limits, so a credential that moves between
@@ -408,7 +406,7 @@ export async function auditLog(env, userId, action, resourceType, resourceId, de
     // The inner guard makes that unconditional rather than merely intended.
     // Every call site awaits this with no `.catch()`, so anything the catch
     // block throws would surface as a 500 on a request whose work already
-    // succeeded — an email sent, a digest flushed — and invite a retry of it.
+    // succeeded — an email sent, say — and invite a retry of it.
     try {
       const l = log ?? logger;
       l.warn("Audit log write failed", { action, resourceType, resourceId, error });

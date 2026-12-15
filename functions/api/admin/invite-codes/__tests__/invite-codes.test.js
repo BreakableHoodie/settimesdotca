@@ -276,7 +276,6 @@ describe("Invite codes are stored hashed (#1334)", () => {
 
   it("redeems with the plaintext; the stored digest and retired: values redeem nothing", async () => {
     const { env, rawDb, viaCodes } = await createViaBothRoutes();
-    env.ALLOW_ADMIN_SIGNUP = "true";
     const id = viaCodes.inviteCode.id;
     const stored = rawDb.prepare("SELECT code FROM invite_codes WHERE id = ?").get(id).code;
     expect(stored).toMatch(/^sha256:/);
@@ -297,7 +296,6 @@ describe("Invite codes are stored hashed (#1334)", () => {
 
   it("deleting the invited user does not reopen the invite (used_at survives the FK SET NULL)", async () => {
     const { env, rawDb, headers, viaUsers } = await createViaBothRoutes();
-    env.ALLOW_ADMIN_SIGNUP = "true";
     const id = viaUsers.invite.id;
     const code = new URL(viaUsers.inviteUrl).searchParams.get("code");
 

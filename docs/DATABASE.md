@@ -406,8 +406,7 @@ and a partial unique index `idx_mfa_challenges_active_user(user_id) WHERE used =
 
 #### `invite_codes`
 
-Admin-issued signup invites (bypassed only by the test-only
-`ALLOW_ADMIN_SIGNUP` env var — never set in production). Added in migration 0009.
+Admin-issued signup invites. Added in migration 0009.
 
 | Column               | Type    | Notes                                                                     |
 | -------------------- | ------- | ------------------------------------------------------------------------- |

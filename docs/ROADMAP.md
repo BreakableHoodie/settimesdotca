@@ -35,13 +35,10 @@ Build SetTimes.ca into the best lean, multi-venue and multi-artist event platfor
 
 ## Open Work
 
-### Security
-
-- #1465 — security digest: action required
-
 ### Performance and metrics
 
-- #1246 — question-driven metrics plan
+- #1525 — metrics: post-show insight card for organizers (after LWBC19)
+- #1526 — metrics: clash detection, overlapping sets that many fans planned (after LWBC19)
 
 ## Reference Docs
 

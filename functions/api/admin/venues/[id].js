@@ -59,6 +59,26 @@ export async function onRequestPut(context) {
     const { name, address, address_line1, address_line2, city, region, postal_code, country, phone, contact_email } =
       body;
 
+    // Optional text fields: a present, non-null value must be a string. The
+    // length checks below would otherwise let a number or object through.
+    const stringFields = [
+      ["Address", address],
+      ["Street address", address_line1],
+      ["Address line 2", address_line2],
+      ["City", city],
+      ["Province/State", region],
+      ["Postal code", postal_code],
+      ["Country", country],
+    ];
+    for (const [label, value] of stringFields) {
+      if (value !== undefined && value !== null && typeof value !== "string") {
+        return new Response(JSON.stringify({ error: "Validation error", message: `${label} must be a string` }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+    }
+
     const trimmedName = name ? normalizeVenueName(sanitizeString(name)) : "";
 
     // Validation

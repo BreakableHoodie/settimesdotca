@@ -38,7 +38,6 @@ function sameDayPastExpiry(maxOffsetMs = 3 * 60 * 60 * 1000) {
 describe("admin signup", () => {
   it("creates an inactive user and requires activation", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
 
     // Create a valid invite code for the test
     const inviteCode = "TEST-INVITE-CODE-123";
@@ -92,7 +91,6 @@ describe("admin signup", () => {
   // and the invite claimed by the winner.
   it("lets exactly one of two concurrent signups redeem a single invite (#1255)", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
     const inviteCode = "RACE-INVITE-CODE-1255";
     rawDb
       .prepare("INSERT INTO invite_codes (code, role, expires_at, is_active) VALUES (?, ?, ?, ?)")
@@ -126,7 +124,6 @@ describe("admin signup", () => {
   // on "unclaimed" would still stamp used_at with no user behind it.
   it("leaves an invite untouched when it closes between validation and the write", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
     const inviteCode = "CLOSES-MID-REQUEST-1252";
     rawDb
       .prepare("INSERT INTO invite_codes (code, role, expires_at, is_active) VALUES (?, ?, ?, ?)")
@@ -160,7 +157,6 @@ describe("admin signup", () => {
   // with its invite open for reuse.
   it("claims the invite for the inserted user even if it expires mid-batch", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
     const inviteCode = "EXPIRES-MID-BATCH-1252";
     rawDb
       .prepare("INSERT INTO invite_codes (code, role, expires_at, is_active) VALUES (?, ?, ?, ?)")
@@ -196,7 +192,6 @@ describe("admin signup", () => {
   // could never sign in.
   it("stores the email lowercased and trimmed so login can find it", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
     const inviteCode = "MIXED-CASE-EMAIL-1252";
     rawDb
       .prepare("INSERT INTO invite_codes (code, role, expires_at, is_active) VALUES (?, ?, ?, ?)")
@@ -218,7 +213,6 @@ describe("admin signup", () => {
 
   it("rejects an expired invite code (T4)", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
 
     const expiredCode = "EXPIRED-CODE-123";
     const expiresAt = sameDayPastExpiry();
@@ -244,7 +238,6 @@ describe("admin signup", () => {
 
   it("rejects a used invite code (T4)", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
 
     const usedCode = "USED-CODE-456";
     const futureDate = daysFromNow(7);
@@ -282,7 +275,6 @@ describe("admin signup", () => {
     // calls toSqliteDateTime() and binds its output — not just that the
     // helper produces the right format in isolation.
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
 
     const inviteCode = "INVITE-SEC-F1-TEST";
     const expiresAt = daysFromNow(7);
@@ -313,7 +305,6 @@ describe("admin signup", () => {
 
   it("response does not expose raw email provider result (P2-S6)", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
 
     const inviteCode = "INVITE-S6-TEST";
     const expiresAt = daysFromNow(7);
@@ -375,7 +366,6 @@ function captureActivationEmails(env) {
 describe("admin signup — activation token stored hashed (#1482)", () => {
   it("stores the digest of the emailed token, and the emailed link activates the account", async () => {
     const { env, rawDb } = createTestEnv({ role: "editor" });
-    env.ALLOW_ADMIN_SIGNUP = "true";
     const emailed = captureActivationEmails(env);
     const inviteCode = "TEST-INVITE-HASHED-ACT";
     rawDb

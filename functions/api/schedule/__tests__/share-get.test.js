@@ -93,7 +93,11 @@ describe("GET /api/schedule/share/[slug]", () => {
     insertShareLink(rawDb, {
       slug: "expirednow",
       event_id: event.id,
-      expires_at: rawDb.prepare("SELECT datetime('now', '-1 hour') AS expires_at").get().expires_at,
+      // In the past but on today's date at any hour: one hour ago, clamped to
+      // the start of the day, so a date-only comparison would still serve it.
+      expires_at: rawDb
+        .prepare("SELECT datetime(max(julianday('now', '-1 hour'), julianday('now', 'start of day'))) AS expires_at")
+        .get().expires_at,
     });
 
     const res = await onRequestGet({

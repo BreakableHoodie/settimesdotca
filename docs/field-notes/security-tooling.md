@@ -94,6 +94,15 @@ its gate is in git and its Pro ruleset is measured on this repo; Snyk Code would
 spend the Free plan's monthly Code-test allowance on every PR and keep its gate
 in Snyk's dashboard.
 
+**The monthly Snyk run exists for account liveness** (2026-12-22). Snyk emailed
+that the `breakablehoodie` Free account had no activity for 60 days and was at
+risk of deletion, although `security/snyk (breakablehoodie)` had passed on every
+PR through 2026-12-15: the integration's automatic PR checks evidently do not
+count. `snyk-monthly.yml` runs the CLI with `SNYK_TOKEN` on the 1st of each
+month. Its first local run found CVE-2026-142183 in `fflate@0.8.3` (via `jspdf`),
+published 2026-12-03 with no GHSA, which `npm audit` and Dependabot could not
+see. Snyk's database leads GHSA, so its warnings are worth reading.
+
 ## The security tooling this repo actually has — `CLAUDE.md` text as of 2026-10-24
 
 | Concern               | Covered by                                                                                                   |

@@ -101,7 +101,8 @@ PR through 2026-12-15: the integration's automatic PR checks evidently do not
 count. `snyk-monthly.yml` runs the CLI with `SNYK_TOKEN` on the 1st of each
 month. Its first local run found CVE-2026-142183 in `fflate@0.8.3` (via `jspdf`),
 published 2026-12-03 with no GHSA, which `npm audit` and Dependabot could not
-see. Snyk's database leads GHSA, so its warnings are worth reading.
+see. Because Snyk's database can lead GHSA, a high-severity finding fails the
+job (CodeRabbit on the PR: warning that Dependabot tracked it was false).
 
 ## The security tooling this repo actually has — `CLAUDE.md` text as of 2026-10-24
 

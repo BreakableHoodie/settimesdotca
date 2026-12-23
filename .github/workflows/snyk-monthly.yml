@@ -1,0 +1,85 @@
+name: Snyk Monthly Test
+
+# Keeps the breakablehoodie Snyk Free account active. Snyk deletes Free
+# accounts after 60 days without CLI/IDE/PR activity, and its email of
+# 2026-12-22 called the account inactive even though the GitHub integration's
+# PR check had run a week earlier. A CLI run with our token counts, so this
+# job runs one each month.
+#
+# A high-severity finding (exit 1) fails the job, so GitHub emails about it.
+# Snyk's database can lead GHSA: fflate's CVE-2026-142183 had no GHSA, so
+# neither Dependabot nor the security digest's npm audit could see it. Fix the
+# dependency, or record `snyk ignore` with a reason. A run that could not test
+# (bad token, error, nothing to test) fails too.
+
+on:
+  schedule:
+    - cron: "0 14 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned by version AND digest. The digest is committed, never fetched
+  # beside the binary: a same-origin checksum cannot detect a tampered host.
+  # Taken from v1.1310.0's sha256sums.txt.asc, GPG-verified against
+  # "Snyk Limited <code-signing@snyk.io>" (467717A30B2B4658415975629691DA64D0025194).
+  # Dependabot cannot bump a downloaded binary: update both by hand, together.
+  SNYK_CLI_VERSION: 1.1310.0
+  SNYK_CLI_SHA256: a7ce3733bf7f46264ba1981dc7985fb50d6cda5dfd37d35ed774f7924af4854d
+
+jobs:
+  snyk-test:
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Require SNYK_TOKEN
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          if [ -z "$SNYK_TOKEN" ]; then
+            echo "::error::SNYK_TOKEN secret is not set; the account gets no activity from this run."
+            exit 1
+          fi
+
+      - name: Install Snyk CLI (pinned digest)
+        run: |
+          set -euo pipefail
+          base="https://downloads.snyk.io/cli/v${SNYK_CLI_VERSION}"
+          curl -fsSL --retry 3 -o snyk-linux "$base/snyk-linux"
+          echo "${SNYK_CLI_SHA256}  snyk-linux" | sha256sum -c -
+          install -m 0755 snyk-linux "$RUNNER_TEMP/snyk"
+          "$RUNNER_TEMP/snyk" --version
+
+      - name: Snyk test every lockfile
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          set -uo pipefail
+          # The lockfile list lives in one place (scripts/lockfiles.mjs).
+          lockfiles=$(node --input-type=module -e \
+            "import { LOCKFILES } from './scripts/lockfiles.mjs'; console.log(LOCKFILES.join('\n'))")
+          if [ -z "$lockfiles" ]; then
+            echo "::error::No lockfiles listed in scripts/lockfiles.mjs"
+            exit 1
+          fi
+          failed=0
+          while IFS= read -r lockfile; do
+            echo "::group::snyk test $lockfile"
+            code=0
+            "$RUNNER_TEMP/snyk" test --org=breakablehoodie --file="$lockfile" \
+              --severity-threshold=high || code=$?
+            echo "::endgroup::"
+            case "$code" in
+              0) echo "$lockfile: no high-severity issues" ;;
+              1) echo "::error::$lockfile: Snyk reports high-severity issues. Dependabot may not know them yet (no GHSA): fix, or snyk ignore with a reason"; failed=1 ;;
+              *) echo "::error::$lockfile: snyk test could not run (exit $code)"; failed=1 ;;
+            esac
+          done <<< "$lockfiles"
+          exit "$failed"
